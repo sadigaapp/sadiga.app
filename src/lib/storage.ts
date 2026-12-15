@@ -286,6 +286,7 @@ class StorageEngine {
       try {
         this.state = JSON.parse(raw);
         if (!this.state.RaporAkademikManual) this.state.RaporAkademikManual = [];
+        this.ensureSettingKeys();
       } catch {
         this.state = getInitialDb();
         this.saveLocal();
@@ -353,6 +354,56 @@ class StorageEngine {
     } else {
       sessionStorage.removeItem('sadiga_session');
     }
+  }
+
+  // Tambahkan kunci pengaturan baru (dari DEF_SETTINGS) yang belum ada di tabel, agar muncul di menu Pengaturan.
+  private ensureSettingKeys() {
+    const rows: any[] = (this.state.Pengaturan = this.state.Pengaturan || []);
+    const ada = new Set(rows.map(r => r.kunci));
+    let berubah = false;
+    Object.entries(DEF_SETTINGS).forEach(([kunci, nilai], idx) => {
+      if (!ada.has(kunci)) {
+        rows.push({ id: `p_${idx + 1}`, kunci, nilai });
+        berubah = true;
+      }
+    });
+    if (berubah) this.saveLocal();
+  }
+
+  // Jenjang dari nama kelas: "7A Putra", "VIII B", "10 IPA", "XI-1", dst. Daftar tingkat diatur di Pengaturan.
+  private jenjangKelas(namaKelas: string, P: Record<string, string>): 'smp' | 'sma' | '' {
+    const romawi: Record<string, number> = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8, IX: 9, X: 10, XI: 11, XII: 12 };
+    const tingkat = (x: string): number => {
+      const t = (x || '').trim().toUpperCase();
+      const m = t.match(/^(\d{1,2}|[IVX]+)/);
+      if (!m) return NaN;
+      return /^\d/.test(m[1]) ? parseInt(m[1], 10) : (romawi[m[1]] ?? NaN);
+    };
+    const t = tingkat(namaKelas);
+    if (isNaN(t)) return '';
+    for (const j of ['smp', 'sma'] as const) {
+      const daftar = (P['kelas_' + j] || '').split(',').map(tingkat);
+      if (daftar.includes(t)) return j;
+    }
+    return '';
+  }
+
+  // Identitas sekolah untuk satu kelas. Kepala sekolah/NIPY sengaja tidak jatuh ke nilai umum
+  // saat jenjang dikenali, supaya rapor jenjang lain tidak mencetak nama kepala sekolah yang salah.
+  public sekolahInfo(namaKelas: string, P: Record<string, string> = this.getSettings()) {
+    const j = this.jenjangKelas(namaKelas, P);
+    const ambil = (k: string) => (j && P[`${k}_${j}`]) || P[k] || '';
+    return {
+      jenjang: j,
+      nama: ambil('nama_sekolah'),
+      alamat: ambil('alamat_sekolah'),
+      kota: ambil('kota'),
+      tanggal: P.tanggal_rapor,
+      kepsek: j ? P[`kepala_sekolah_${j}`] || '' : P.kepala_sekolah,
+      nipy: j ? P[`nipy_kepala_sekolah_${j}`] || '' : P.nipy_kepala_sekolah,
+      tahun: P.tahun_ajaran,
+      semester: P.semester
+    };
   }
 
   // Settings lookup
@@ -505,9 +556,21 @@ class StorageEngine {
     
     // Background fetch dari Supabase menggunakan getTableName
     const tableName = getTableName(sheetName);
-    supabase.from(tableName).select('*').then(({ data, error }) => {
-      if (!error && data && data.length > 0) {
+    // Supabase membatasi 1000 baris per permintaan, jadi ambil bertahap agar data besar (mis. presensi) tidak terpotong.
+    const fetchAll = async (): Promise<any[] | null> => {
+      const out: any[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await supabase.from(tableName).select('*').order('id').range(from, from + 999);
+        if (error) return null;
+        out.push(...(data || []));
+        if (!data || data.length < 1000) break;
+      }
+      return out;
+    };
+    fetchAll().then(data => {
+      if (data && data.length > 0) {
         (this.state as any)[sheetName] = data;
+        if (sheetName === 'Pengaturan') this.ensureSettingKeys();
         this.saveLocal();
       }
     }).catch(() => {});
@@ -739,6 +802,35 @@ class StorageEngine {
     return out;
   }
 
+  // Satu tanggal dihitung satu hari. Hadir di jam mana pun = hari itu hadir.
+  // Sakit/Izin/Alfa hanya dihitung bila tidak hadir sama sekali; prioritas: Alpa > Sakit > Izin.
+  private rekapAbsen(kelas: string, P: Record<string, string>) {
+    const hadirStatus = (P.status_hadir || 'Hadir').split(',').map(x => x.trim()).filter(Boolean);
+    const harian: Record<string, Record<string, string[]>> = {};
+    (this.state.Presensi || [])
+      .filter(r => r.kelas === kelas &&
+        (!P.mulai || r.tanggal >= P.mulai) &&
+        (!P.selesai || r.tanggal <= P.selesai))
+      .forEach(r => {
+        const h = (harian[r.siswa] = harian[r.siswa] || {});
+        (h[r.tanggal] = h[r.tanggal] || []).push(r.status);
+      });
+
+    const out: Record<string, { hadir: number; sakit: number; izin: number; alfa: number }> = {};
+    Object.keys(harian).forEach(siswa => {
+      const t = { hadir: 0, sakit: 0, izin: 0, alfa: 0 };
+      Object.values(harian[siswa]).forEach(st => {
+        // Hadir di salah satu jam pelajaran = hari itu dihitung hadir.
+        if (st.some(x => hadirStatus.includes(x))) t.hadir++;
+        else if (st.includes('Alpa') || st.includes('Alfa')) t.alfa++;
+        else if (st.includes('Sakit')) t.sakit++;
+        else if (st.includes('Izin')) t.izin++;
+      });
+      out[siswa] = t;
+    });
+    return out;
+  }
+
   public raporData(d: { kelas: string; siswa?: string }): any {
     if (!d || !d.kelas) throw new Error('Pilih kelas.');
     const P = this.getSettings();
@@ -771,6 +863,8 @@ class StorageEngine {
 
     const slim = (k: any) => ({ kegiatan: k.kegiatan, nilai: k.nilai, keterangan: k.keterangan });
 
+    const absen = this.rekapAbsen(d.kelas, P);
+
     const santri = (this.state.Siswa || [])
       .filter(s => s.kelas === d.kelas && (!d.siswa || s.nama === d.siswa))
       .map(s => {
@@ -801,9 +895,9 @@ class StorageEngine {
                 };
               })
           })).filter(g => g.rows.length > 0),
-          sakit: w.sakit || '0',
-          izin: w.izin || '0',
-          alfa: w.alfa || '0',
+          sakit: w.sakit || String(absen[s.nama]?.sakit ?? 0),
+          izin: w.izin || String(absen[s.nama]?.izin ?? 0),
+          alfa: w.alfa || String(absen[s.nama]?.alfa ?? 0),
           catatan: w.catatan || '',
           ekskul: mineKeg.filter(k => k.jenis === 'Ekstrakurikuler').map(slim),
           prestasi: mineKeg.filter(k => k.jenis === 'Prestasi').map(slim)
@@ -815,14 +909,7 @@ class StorageEngine {
       kelas: d.kelas,
       tahun: P.tahun_ajaran,
       semester: P.semester,
-      sekolah: {
-        nama: P.nama_sekolah,
-        alamat: P.alamat_sekolah,
-        kota: P.kota,
-        tanggal: P.tanggal_rapor,
-        kepsek: P.kepala_sekolah,
-        nipy: P.nipy_kepala_sekolah
-      },
+      sekolah: this.sekolahInfo(d.kelas, P),
       wali: {
         nama: kls.wali || '',
         nipy: kls.nipy || ''
@@ -861,14 +948,7 @@ class StorageEngine {
       kelas: d.kelas,
       tahun: P.tahun_ajaran,
       semester: P.semester,
-      sekolah: {
-        nama: P.nama_sekolah,
-        alamat: P.alamat_sekolah,
-        kota: P.kota,
-        tanggal: P.tanggal_rapor,
-        kepsek: P.kepala_sekolah,
-        nipy: P.nipy_kepala_sekolah
-      },
+      sekolah: this.sekolahInfo(d.kelas, P),
       wali: {
         nama: kls.wali || '',
         nipy: kls.nipy || ''
@@ -1623,10 +1703,6 @@ class StorageEngine {
       });
     });
 
-    const presensi = (this.state.Presensi || []).filter(r =>
-      r.kelas === kelas && (!P.mulai || r.tanggal >= P.mulai) && (!P.selesai || r.tanggal <= P.selesai)
-    );
-    const hadirStatus = (P.status_hadir || 'Hadir').split(',').map(s => s.trim()).filter(Boolean);
     const perilaku = (this.state.Perilaku || []).filter(r =>
       r.kelas === kelas && (!P.mulai || r.tanggal >= P.mulai) && (!P.selesai || r.tanggal <= P.selesai)
     );
@@ -1635,6 +1711,7 @@ class StorageEngine {
     );
 
     const kls = (this.state.Kelas || []).find(k => k.nama === kelas) || {};
+    const absen = this.rekapAbsen(kelas, P);
     const waliList = (this.state.Wali || []).filter(w =>
       w.kelas === kelas && w.periode === per
     );
@@ -1655,52 +1732,20 @@ class StorageEngine {
 
       const average = count > 0 ? Math.round((total / count) * 10) / 10 : null;
 
-      const pMine = presensi.filter(r => r.siswa === s.nama);
-      const byDate: Record<string, string[]> = {};
-      pMine.forEach(r => {
-        if (!byDate[r.tanggal]) byDate[r.tanggal] = [];
-        byDate[r.tanggal].push(r.status);
-      });
-
-      let presensiH = 0;
-      let presensiS = 0;
-      let presensiI = 0;
-      let presensiA = 0;
-
-      Object.keys(byDate).forEach(d => {
-        const statuses = byDate[d];
-        if (statuses.some(st => st === 'Alfa' || st === 'Alpa')) {
-          presensiA++;
-        } else if (statuses.some(st => st === 'Sakit')) {
-          presensiS++;
-        } else if (statuses.some(st => st === 'Izin')) {
-          presensiI++;
-        } else if (statuses.some(st => hadirStatus.includes(st))) {
-          presensiH++;
-        }
-      });
+      const a = absen[s.nama];
 
       const w = waliList.find(x => x.siswa === s.nama);
       const wS = w && w.sakit !== undefined && w.sakit !== '' ? parseInt(w.sakit) : null;
       const wI = w && w.izin !== undefined && w.izin !== '' ? parseInt(w.izin) : null;
       const wA = w && w.alfa !== undefined && w.alfa !== '' ? parseInt(w.alfa) : null;
 
-      const sakit = wS !== null && !isNaN(wS) ? wS : presensiS;
-      const izin = wI !== null && !isNaN(wI) ? wI : presensiI;
-      const alfa = wA !== null && !isNaN(wA) ? wA : presensiA;
+      const sakit = wS !== null && !isNaN(wS) ? wS : a?.sakit ?? 0;
+      const izin = wI !== null && !isNaN(wI) ? wI : a?.izin ?? 0;
+      const alfa = wA !== null && !isNaN(wA) ? wA : a?.alfa ?? 0;
 
-      let hadir = presensiH;
-      if (hadir === 0 && pMine.length > 0) {
-        hadir = pMine.filter(r => hadirStatus.includes(r.status)).length;
-      }
-      if (hadir === 0 && (sakit > 0 || izin > 0 || alfa > 0)) {
-        hadir = Math.max(0, 95 - (sakit + izin + alfa));
-      } else if (hadir === 0 && pMine.length === 0) {
-        hadir = 90;
-      }
-
-      const totalDays = hadir + sakit + izin + alfa;
-      const presensiPct = totalDays > 0 ? Math.round((hadir / totalDays) * 100) : 100;
+      // Tanpa data presensi, hadir tetap 0 dan persentase dikosongkan (null).
+      const hadir = a?.hadir ?? 0;
+      const presensiPct = a ? Math.round((hadir / (hadir + sakit + izin + alfa || 1)) * 100) : null;
 
       let netPoin = 0;
       perilaku.filter(r => r.siswa === s.nama).forEach(r => {
@@ -1763,16 +1808,7 @@ class StorageEngine {
         nama: kls.wali || '',
         nipy: kls.nipy || ''
       },
-      sekolah: {
-        nama: P.nama_sekolah,
-        alamat: P.alamat_sekolah,
-        kota: P.kota,
-        tanggal: P.tanggal_rapor,
-        kepsek: P.kepala_sekolah,
-        nipy: P.nipy_kepala_sekolah,
-        tahun: P.tahun_ajaran,
-        semester: P.semester
-      },
+      sekolah: this.sekolahInfo(kelas, P),
       mapels,
       rows: sorted,
       subjectStats,
