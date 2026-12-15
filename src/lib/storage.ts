@@ -122,151 +122,34 @@ function getInitialDb(): DatabaseState {
     nama: x
   }));
 
-  const mapel = [
-    { id: 'm1', nama: 'Pendidikan Agama Islam', kelompok: 'Kelompok A (Umum)' },
-    { id: 'm2', nama: 'Bahasa Indonesia', kelompok: 'Kelompok A (Umum)' },
-    { id: 'm3', nama: 'Matematika', kelompok: 'Kelompok A (Umum)' },
-    { id: 'm4', nama: 'Ilmu Pengetahuan Alam', kelompok: 'Kelompok A (Umum)' },
-    { id: 'm5', nama: 'Bahasa Arab', kelompok: 'Languages' },
-    { id: 'm6', nama: 'Bahasa Inggris', kelompok: 'Languages' },
-    { id: 'm7', nama: "Tahfizh & Tajwid Al-Qur'an", kelompok: 'Mata Pelajaran Pondok' },
-    { id: 'm8', nama: 'Aqidah Akhlak', kelompok: "I'dadi" },
-    { id: 'm9', nama: 'Fiqih Ibadah', kelompok: "I'dadi" }
-  ];
-
-  const jenisNilai = [
-    { id: 'jn1', mapel: 'Pendidikan Agama Islam', nama: 'Tugas Harian', kategori: 'Formatif' },
-    { id: 'jn2', mapel: 'Pendidikan Agama Islam', nama: 'Ulangan Harian', kategori: 'Formatif' },
-    { id: 'jn3', mapel: 'Pendidikan Agama Islam', nama: 'UTS', kategori: 'Sumatif' },
-    { id: 'jn4', mapel: 'Pendidikan Agama Islam', nama: 'UAS', kategori: 'Sumatif' },
-    { id: 'jn5', mapel: 'Bahasa Arab', nama: 'Hifdz Mufradat', kategori: 'Formatif' },
-    { id: 'jn6', mapel: 'Bahasa Arab', nama: 'Ujian Lisan', kategori: 'Sumatif' },
-    { id: 'jn7', mapel: 'Bahasa Arab', nama: 'Ujian Tulis', kategori: 'Sumatif' }
-  ];
-
-  const kelas = [
-    { id: 'k1', nama: '7A Putra', wali: 'Ustadz Ahmad Al-Farisi', nipy: '19850110201001', target_ziyadah: '100', wali_user: 'ustadz.ahmad', rapor_terbit: 'ya' },
-    { id: 'k2', nama: '7B Putra', wali: 'Ustadz Bilal Ramadhan', nipy: '19880415201201', target_ziyadah: '100', wali_user: 'ustadz.bilal', rapor_terbit: '' },
-    { id: 'k3', nama: '8A Putra', wali: 'Ustadz Zaid Habiburrahman', nipy: '19820719200801', target_ziyadah: '120', wali_user: 'ustadz.zaid', rapor_terbit: 'ya' }
-  ];
-
-  const siswa = [
-    { id: 's1', nis: '26001', nisn: '0081234501', nama: 'Muhammad Fatih Robbani', kelas: '7A Putra', kamar: 'Abu Bakar - 01', jk: 'L' },
-    { id: 's2', nis: '26002', nisn: '0081234502', nama: 'Ahmad Rayyan Al-Ghifari', kelas: '7A Putra', kamar: 'Abu Bakar - 01', jk: 'L' },
-    { id: 's3', nis: '26003', nisn: '0081234503', nama: 'Hasan Basri Al-Faqih', kelas: '7A Putra', kamar: 'Abu Bakar - 02', jk: 'L' },
-    { id: 's4', nis: '26004', nisn: '0081234504', nama: 'Zaid bin Tsabit', kelas: '7A Putra', kamar: 'Abu Bakar - 02', jk: 'L' },
-    { id: 's5', nis: '26005', nisn: '0081234505', nama: 'Umar Khalid Wardana', kelas: '7A Putra', kamar: 'Abu Bakar - 03', jk: 'L' },
-    { id: 's6', nis: '26006', nisn: '0081234506', nama: 'Farhan Az-Zuhri', kelas: '7B Putra', kamar: 'Umar - 01', jk: 'L' },
-    { id: 's7', nis: '26007', nisn: '0081234507', nama: 'Ibrahim Khalilurrahman', kelas: '7B Putra', kamar: 'Umar - 01', jk: 'L' },
-    { id: 's8', nis: '26008', nisn: '0081234508', nama: 'Salman Al-Farisi', kelas: '8A Putra', kamar: 'Utsman - 01', jk: 'L' }
-  ];
-
+  // Satu akun awal agar bisa masuk di perangkat/browser baru. Segera ganti sandinya.
   const pengguna: Pengguna[] = [
-    { id: 'u1', username: 'admin', nama: 'Administrator Granada', role: 'admin', hash: hash('admin123'), peran: 'admin' },
-    { id: 'u1b', username: 'mudir', nama: 'Mudir Granada', role: 'mudir', hash: hash('mudir123'), peran: 'mudir' },
-    { id: 'u2', username: 'kepsek', nama: 'Drs. H. Ahmad Fauzi, M.Pd.', role: 'kepsek', hash: hash('kepsek123'), peran: 'kepsek' },
-    { id: 'u3', username: 'ustadz.ahmad', nama: 'Ustadz Ahmad Al-Farisi', role: 'guru', hash: hash('guru123'), peran: 'guru', wajib_ganti: '' },
-    { id: 'u4', username: 'musyrif.zaid', nama: 'Ustadz Zaid Musyrif', role: 'musyrif', hash: hash('musyrif123'), peran: 'musyrif' },
-    { id: 'u5', username: '26001', nama: 'Muhammad Fatih Robbani', role: 'santri', hash: hash('santri123'), peran: 'santri', siswa: 's1', wajib_ganti: '' }
-  ];
-
-  const tp = [
-    { id: 'tp1', mapel: 'Pendidikan Agama Islam', tingkat: '7', lingkup: 'Al-Qur\'an dan Hadits', deskripsi: 'memahami ketentuan hukum bacaan Alif Lam Syamsiyah dan Alif Lam Qamariyah serta menerapkannya dalam tilawah', oleh: 'ustadz.ahmad' },
-    { id: 'tp2', mapel: 'Pendidikan Agama Islam', tingkat: '7', lingkup: 'Aqidah Islamiyah', deskripsi: 'meneladani sifat-sifat mulia Asmaul Husna Al-Alim, Al-Khabir, As-Sami, dan Al-Bashir dalam keseharian', oleh: 'ustadz.ahmad' },
-    { id: 'tp3', mapel: 'Bahasa Arab', tingkat: '7', lingkup: 'Ta\'aruf wa Tarkib', deskripsi: 'mampu melakukan percakapan perkenalan diri dan memahami struktur mubtada-khabar sederhana', oleh: 'ustadz.ahmad' }
-  ];
-
-  const petaMI = [
-    { id: 'pmi1', sumber: 'Mapel', nama: 'Bahasa Arab', kecerdasan: 'Linguistik' },
-    { id: 'pmi2', sumber: 'Mapel', nama: 'Bahasa Indonesia', kecerdasan: 'Linguistik' },
-    { id: 'pmi3', sumber: 'Mapel', nama: 'Matematika', kecerdasan: 'Logis-Matematis' },
-    { id: 'pmi4', sumber: 'Mapel', nama: 'Ilmu Pengetahuan Alam', kecerdasan: 'Naturalis' },
-    { id: 'pmi5', sumber: 'Mapel', nama: 'Aqidah Akhlak', kecerdasan: 'Spiritual' },
-    { id: 'pmi6', sumber: 'Kegiatan', nama: 'Panahan & Futsal', kecerdasan: 'Kinestetik' },
-    { id: 'pmi7', sumber: 'Kegiatan', nama: 'Khitobah & Muhadharah', kecerdasan: 'Linguistik' },
-    { id: 'pmi8', sumber: 'Kegiatan', nama: 'Pramuka Penggalang', kecerdasan: 'Interpersonal' }
-  ];
-
-  const pengampu = [
-    { id: 'pg1', username: 'ustadz.ahmad', kelas: '7A Putra', mapel: 'Pendidikan Agama Islam' },
-    { id: 'pg2', username: 'ustadz.ahmad', kelas: '7A Putra', mapel: 'Bahasa Arab' },
-    { id: 'pg3', username: 'ustadz.ahmad', kelas: '7B Putra', mapel: 'Bahasa Arab' }
-  ];
-
-  const mutabaah = [
-    { id: 'mt1', tanggal: '2026-11-08', kelas: '7A Putra', siswa: 'Muhammad Fatih Robbani', selesai: 'm01,m03,m04,m05,m07,m08,m09,m10,m11,m12,m13,m14,m15,m16,m17', oleh: 'musyrif.zaid' },
-    { id: 'mt2', tanggal: '2026-11-07', kelas: '7A Putra', siswa: 'Muhammad Fatih Robbani', selesai: 'm03,m04,m05,m08,m09,m11,m14,m15,m17', oleh: 'musyrif.zaid' },
-    { id: 'mt3', tanggal: '2026-11-08', kelas: '7A Putra', siswa: 'Ahmad Rayyan Al-Ghifari', selesai: 'm03,m04,m05,m09,m11,m14,m15', oleh: 'musyrif.zaid' }
-  ];
-
-  const setoran = [
-    { id: 'st1', tanggal: '2026-11-08', kelas: '7A Putra', siswa: 'Muhammad Fatih Robbani', jenis: 'Ziyadah', surat: 'An-Naba', dari: '1', sampai: '20', materi: '', kualitas: 'Mutqin', catatan: 'Makharijul huruf sangat baik', oleh: 'ustadz.ahmad' },
-    { id: 'st2', tanggal: '2026-11-06', kelas: '7A Putra', siswa: 'Muhammad Fatih Robbani', jenis: 'Murojaah', surat: 'An-Nazi\'at', dari: '1', sampai: '46', materi: '', kualitas: 'Lancar', catatan: 'Lancar, perhatikan dengung', oleh: 'ustadz.ahmad' },
-    { id: 'st3', tanggal: '2026-11-05', kelas: '7A Putra', siswa: 'Muhammad Fatih Robbani', jenis: 'Tahsin', surat: '', dari: '', sampai: '', materi: 'Jilid 4 hal 15', kualitas: 'Lancar', catatan: 'Mad thabi\'i konsisten', oleh: 'ustadz.ahmad' }
-  ];
-
-  const perilaku = [
-    { id: 'pr1', tanggal: '2026-11-04', kelas: '7A Putra', siswa: 'Muhammad Fatih Robbani', jenis: 'Positif', aspek: 'Akhlak', kejadian: 'Membantu merapikan sajadah masjid dan mengimami shalat sunnah', poin: '10', tindak_lanjut: 'Diberikan apresiasi di halaqah', oleh: 'musyrif.zaid' },
-    { id: 'pr2', tanggal: '2026-11-06', kelas: '7A Putra', siswa: 'Muhammad Fatih Robbani', jenis: 'Positif', aspek: 'Disiplin', kejadian: 'Hadir halaqah paling awal dan membantu memimpin tilawah', poin: '5', tindak_lanjut: 'Pertahankan keteladanan', oleh: 'ustadz.ahmad' }
-  ];
-
-  const penilaian = [
-    { id: 'pn1', tanggal: '2026-10-15', kelas: '7A Putra', siswa: 'Muhammad Fatih Robbani', mapel: 'Pendidikan Agama Islam', jenis: 'Tugas Harian', nilai: '92', catatan: 'Sangat rapi dan lengkap', oleh: 'ustadz.ahmad', tp: 'tp1' },
-    { id: 'pn2', tanggal: '2026-10-22', kelas: '7A Putra', siswa: 'Muhammad Fatih Robbani', mapel: 'Pendidikan Agama Islam', jenis: 'Ulangan Harian', nilai: '88', catatan: 'Pemahaman konsep bagus', oleh: 'ustadz.ahmad', tp: 'tp2' },
-    { id: 'pn3', tanggal: '2026-10-30', kelas: '7A Putra', siswa: 'Muhammad Fatih Robbani', mapel: 'Pendidikan Agama Islam', jenis: 'UTS', nilai: '90', catatan: '', oleh: 'ustadz.ahmad', tp: 'tp1' },
-    { id: 'pn4', tanggal: '2026-10-15', kelas: '7A Putra', siswa: 'Muhammad Fatih Robbani', mapel: 'Bahasa Arab', jenis: 'Hifdz Mufradat', nilai: '95', catatan: 'Hafalan kosa kata mutqin', oleh: 'ustadz.ahmad', tp: 'tp3' },
-    { id: 'pn5', tanggal: '2026-10-28', kelas: '7A Putra', siswa: 'Muhammad Fatih Robbani', mapel: 'Bahasa Arab', jenis: 'Ujian Lisan', nilai: '90', catatan: 'Fasih bertutur bahasa Arab', oleh: 'ustadz.ahmad', tp: 'tp3' },
-    { id: 'pn6', tanggal: '2026-10-15', kelas: '7A Putra', siswa: 'Ahmad Rayyan Al-Ghifari', mapel: 'Pendidikan Agama Islam', jenis: 'Tugas Harian', nilai: '84', catatan: '', oleh: 'ustadz.ahmad', tp: 'tp1' }
-  ];
-
-  const presensi = [
-    { id: 'ps1', tanggal: '2026-10-15', kelas: '7A Putra', siswa: 'Muhammad Fatih Robbani', mapel: 'Pendidikan Agama Islam', status: 'Hadir', catatan: '', oleh: 'ustadz.ahmad' },
-    { id: 'ps2', tanggal: '2026-10-22', kelas: '7A Putra', siswa: 'Muhammad Fatih Robbani', mapel: 'Pendidikan Agama Islam', status: 'Hadir', catatan: '', oleh: 'ustadz.ahmad' },
-    { id: 'ps3', tanggal: '2026-10-29', kelas: '7A Putra', siswa: 'Muhammad Fatih Robbani', mapel: 'Pendidikan Agama Islam', status: 'Hadir', catatan: '', oleh: 'ustadz.ahmad' },
-    { id: 'ps4', tanggal: '2026-10-15', kelas: '7A Putra', siswa: 'Muhammad Fatih Robbani', mapel: 'Bahasa Arab', status: 'Hadir', catatan: '', oleh: 'ustadz.ahmad' },
-    { id: 'ps5', tanggal: '2026-10-22', kelas: '7A Putra', siswa: 'Muhammad Fatih Robbani', mapel: 'Bahasa Arab', status: 'Hadir', catatan: '', oleh: 'ustadz.ahmad' }
-  ];
-
-  const wali = [
-    { id: 'w1', periode: '2026/2027 Ganjil', kelas: '7A Putra', siswa: 'Muhammad Fatih Robbani', sakit: '1', izin: '0', alfa: '0', catatan: 'Alhamdulillah ananda menunjukkan adab dan kesungguhan belajar yang sangat baik. Terus pertahankan kedisiplinan dan hafalan Al-Qur\'an.', oleh: 'ustadz.ahmad' }
-  ];
-
-  const kegiatan = [
-    { id: 'kg1', periode: '2026/2027 Ganjil', kelas: '7A Putra', siswa: 'Muhammad Fatih Robbani', jenis: 'Ekstrakurikuler', kegiatan: 'Panahan & Futsal', nilai: 'A', keterangan: 'Aktif mengikuti latihan teknik dan memiliki kepemimpinan tim yang baik', oleh: 'ustadz.ahmad' },
-    { id: 'kg2', periode: '2026/2027 Ganjil', kelas: '7A Putra', siswa: 'Muhammad Fatih Robbani', jenis: 'Prestasi', kegiatan: 'Juara 1 MHQ 2 Juz Antar Pesantren', nilai: '', keterangan: 'Tingkat Kabupaten, diselenggarakan Kemenag 2026', oleh: 'ustadz.ahmad' }
-  ];
-
-  const piket = [
-    { id: 'pk1', tanggal: '2026-11-08', kegiatan: 'Shalat Subuh Berjamaah', kamar: 'Abu Bakar - 01', musyrif: 'Ustadz Zaid Musyrif', catatan: 'Santri bangun sebelum adzan dan membersihkan kamar', foto: '', rekap: '2,0,0,0,0,0', oleh: 'musyrif.zaid' }
-  ];
-  const piketAbsen = [
-    { id: 'pka1', piket: 'pk1', siswa: 'Muhammad Fatih Robbani', status: 'Hadir Awal Waktu', keterangan: 'Muadzin' },
-    { id: 'pka2', piket: 'pk1', siswa: 'Ahmad Rayyan Al-Ghifari', status: 'Hadir Awal Waktu', keterangan: '' }
+    { id: 'u1', username: 'admin', nama: 'Administrator', role: 'admin', hash: hash('admin123'), peran: 'admin' }
   ];
 
   return {
     Pengguna: pengguna,
-    Siswa: siswa,
-    Presensi: presensi,
-    Penilaian: penilaian,
-    Perilaku: perilaku,
+    Siswa: [],
+    Presensi: [],
+    Penilaian: [],
+    Perilaku: [],
     Ujian: [],
-    JenisNilai: jenisNilai,
-    Mapel: mapel,
-    TP: tp,
+    JenisNilai: [],
+    Mapel: [],
+    TP: [],
     Pengaturan: pengaturan,
-    Kelas: kelas,
-    Pengampu: pengampu,
-    Wali: wali,
-    Kegiatan: kegiatan,
+    Kelas: [],
+    Pengampu: [],
+    Wali: [],
+    Kegiatan: [],
     NilaiPondok: [],
     ItemMutabaah: itemMutabaah,
-    Mutabaah: mutabaah,
+    Mutabaah: [],
     MI: [],
-    PetaMI: petaMI,
-    Setoran: setoran,
-    Piket: piket,
-    PiketAbsen: piketAbsen,
+    PetaMI: [],
+    Setoran: [],
+    Piket: [],
+    PiketAbsen: [],
     KegiatanPiket: kegiatanPiket,
     SoalMI: soalMI,
     KuesionerMI: [],
@@ -287,6 +170,7 @@ class StorageEngine {
         this.state = JSON.parse(raw);
         if (!this.state.RaporAkademikManual) this.state.RaporAkademikManual = [];
         this.ensureSettingKeys();
+        this.buangDataContoh();
       } catch {
         this.state = getInitialDb();
         this.saveLocal();
@@ -295,6 +179,36 @@ class StorageEngine {
       this.state = getInitialDb();
       this.saveLocal();
     }
+  }
+
+  // Sekali jalan: buang data contoh bawaan lama dari penyimpanan browser (dikenali dari id-nya).
+  private buangDataContoh() {
+    if (localStorage.getItem('sadiga_contoh_dibuang_v1')) return;
+    const contoh: Record<string, string[]> = {
+      Pengguna: ['u1b', 'u2', 'u3', 'u4', 'u5'],
+      Siswa: ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'],
+      Kelas: ['k1', 'k2', 'k3'],
+      Mapel: ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9'],
+      JenisNilai: ['jn1', 'jn2', 'jn3', 'jn4', 'jn5', 'jn6', 'jn7'],
+      TP: ['tp1', 'tp2', 'tp3'],
+      PetaMI: ['pmi1', 'pmi2', 'pmi3', 'pmi4', 'pmi5', 'pmi6', 'pmi7', 'pmi8'],
+      Pengampu: ['pg1', 'pg2', 'pg3'],
+      Mutabaah: ['mt1', 'mt2', 'mt3'],
+      Setoran: ['st1', 'st2', 'st3'],
+      Perilaku: ['pr1', 'pr2'],
+      Penilaian: ['pn1', 'pn2', 'pn3', 'pn4', 'pn5', 'pn6'],
+      Presensi: ['ps1', 'ps2', 'ps3', 'ps4', 'ps5'],
+      Wali: ['w1'],
+      Kegiatan: ['kg1', 'kg2'],
+      Piket: ['pk1'],
+      PiketAbsen: ['pka1', 'pka2']
+    };
+    Object.entries(contoh).forEach(([sheet, ids]) => {
+      const rows = (this.state as any)[sheet];
+      if (Array.isArray(rows)) (this.state as any)[sheet] = rows.filter((r: any) => !ids.includes(r.id));
+    });
+    localStorage.setItem('sadiga_contoh_dibuang_v1', '1');
+    this.saveLocal();
   }
 
   public getAppsScriptUrl(): string {
@@ -751,8 +665,22 @@ class StorageEngine {
       if (su !== null) parts.push([su, W.s]);
       if (fo !== null) parts.push([fo, W.f]);
 
+      const lengkap = parts.length === 3;
+      const mode = (P.nilai_akhir_belum_lengkap || 'bobot').trim().toLowerCase();
+      const wTotal = W.h + W.s + W.f;
       const ws = parts.reduce((t, x) => t + x[1], 0);
-      const akhir = ws ? Math.round(parts.reduce((t, x) => t + x[0] * x[1], 0) / ws) : null;
+      let akhir: number | null = null;
+      if (parts.length) {
+        if (lengkap || mode === 'sesuaikan') {
+          // Bobot dibagi ulang hanya pada komponen yang ada (perilaku lama).
+          akhir = Math.round(parts.reduce((t, x) => t + x[0] * x[1], 0) / ws);
+        } else if (mode === 'tahan') {
+          akhir = null;
+        } else {
+          // Bawaan: komponen kosong dihitung 0, sehingga nilai akhir sesuai persentase bobot.
+          akhir = Math.round(parts.reduce((t, x) => t + x[0] * x[1], 0) / wTotal);
+        }
+      }
 
       const ts = tps.map(t => {
         const scores = n.filter(r => r.tp === t.id).map(val);
@@ -766,7 +694,7 @@ class StorageEngine {
         sumatif: su !== null ? Math.round(su) : null,
         formatif: fo !== null ? Math.round(fo) : null,
         akhir,
-        lengkap: parts.length === 3,
+        lengkap,
         deskripsi: this.deskripsiTP(ts, P)
       };
     });
