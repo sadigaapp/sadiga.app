@@ -509,5 +509,7 @@ export const DEF_SETTINGS: Record<string, string> = {
   alamat_sekolah_sma: '',
   kota_sma: '',
   kepala_sekolah_sma: '',
-  nipy_kepala_sekolah_sma: ''
+  nipy_kepala_sekolah_sma: '',
+  // Perlakuan nilai akhir bila ada komponen kosong: bobot (kosong = 0, sesuai persentase) | sesuaikan (bobot dibagi ulang) | tahan (nilai akhir dikosongkan)
+  nilai_akhir_belum_lengkap: 'bobot'
 };
