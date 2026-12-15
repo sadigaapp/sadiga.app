@@ -496,5 +496,18 @@ export const DEF_SETTINGS: Record<string, string> = {
   mi_mb: '2',
   mi_w_obs: '40',
   mi_w_kues: '30',
-  mi_w_keg: '30'
+  mi_w_keg: '30',
+  // Identitas sekolah per jenjang (kunci baru ditambah di akhir agar id baris tetap stabil)
+  kelas_smp: '7,8,9',
+  kelas_sma: '10,11,12',
+  nama_sekolah_smp: 'SMPIT Granada 2',
+  alamat_sekolah_smp: '',
+  kota_smp: '',
+  kepala_sekolah_smp: '',
+  nipy_kepala_sekolah_smp: '',
+  nama_sekolah_sma: 'SMAIT Granada 2',
+  alamat_sekolah_sma: '',
+  kota_sma: '',
+  kepala_sekolah_sma: '',
+  nipy_kepala_sekolah_sma: ''
 };
