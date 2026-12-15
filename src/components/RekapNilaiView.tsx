@@ -183,7 +183,7 @@ export const RekapNilaiView: React.FC = () => {
             <div className="p-4 bg-slate-50 border-t border-slate-100 text-[11px] text-slate-500 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <span className="flex items-center gap-1.5">
                 <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
-                Tanda bintang (*) menandakan salah satu komponen (kehadiran, sumatif, atau formatif) belum tercatat.
+                Tanda bintang (*) menandakan salah satu komponen (kehadiran, sumatif, atau formatif) belum tercatat. Perlakuannya diatur di Pengaturan: nilai_akhir_belum_lengkap (bobot / sesuaikan / tahan).
               </span>
               <span>Ambang Ketuntasan TP: {P.tuntas} (Cukup: &le;{P.batas_cukup}, Baik: &le;{P.batas_baik})</span>
             </div>
