@@ -63,9 +63,10 @@ export const LegerStatistikView: React.FC = () => {
   const totalSakitDays = rows.reduce((t: number, r: any) => t + (r.sakit || 0), 0);
   const totalIzinDays = rows.reduce((t: number, r: any) => t + (r.izin || 0), 0);
   const totalAlfaDays = rows.reduce((t: number, r: any) => t + (r.alfa || 0), 0);
-  const avgAttendancePct = rows.length > 0
-    ? Math.round(rows.reduce((t: number, r: any) => t + (r.presensiPct || 0), 0) / rows.length)
-    : 0;
+  const pctList = rows.map((r: any) => r.presensiPct).filter((v: any) => v !== null && v !== undefined);
+  const avgAttendancePct = pctList.length
+    ? Math.round(pctList.reduce((t: number, v: number) => t + v, 0) / pctList.length)
+    : null;
 
   // Calculate curriculum pass rate across class
   const passingStudents = rows.filter((r: any) => r.average !== null && r.average >= (stats?.tuntasLimit || 75)).length;
@@ -182,7 +183,7 @@ export const LegerStatistikView: React.FC = () => {
                 <span className="text-[11px] font-bold uppercase tracking-wider">Kehadiran Rata-Rata</span>
                 <CalendarCheck className="w-4 h-4 text-teal-600" />
               </div>
-              <div className="text-2xl font-extrabold text-[#1B5558] font-mono">{avgAttendancePct}%</div>
+              <div className="text-2xl font-extrabold text-[#1B5558] font-mono">{avgAttendancePct === null ? '-' : `${avgAttendancePct}%`}</div>
               <span className="text-[10px] text-slate-400">Total {totalHadirDays} hadir • {totalSakitDays}S • {totalIzinDays}I • {totalAlfaDays}A</span>
             </div>
 
@@ -412,7 +413,7 @@ export const LegerStatistikView: React.FC = () => {
                       {Math.round((totalAlfaDays / (rows.length || 1)) * 10) / 10}
                     </td>
                     <td className="py-2.5 px-2 text-center font-mono text-[#1B5558] font-bold border-r border-slate-300">
-                      {avgAttendancePct}%
+                      {avgAttendancePct === null ? '-' : `${avgAttendancePct}%`}
                     </td>
                     <td colSpan={2} className="py-2.5 px-3 text-center font-mono text-slate-400">
                       -
