@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { db } from '../lib/storage';
-import { UserSession } from '../types';
+import { UserSession, nomorRapor } from '../types';
 import { openRaporPrintWindow } from '../lib/pdf';
 import {
   Printer,
@@ -349,10 +349,15 @@ export const RaporView: React.FC<RaporViewProps> = ({ tipe, user }) => {
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100 bg-white">
-                              {grp.rows.map((r: any, rIdx: number) => (
+                              {grp.rows.map((r: any, rIdx: number) => r.header ? (
+                                <tr key={rIdx} className="bg-slate-50">
+                                  <td className="py-2 px-3 text-center text-slate-400 font-mono">{nomorRapor(grp.rows)[rIdx]}</td>
+                                  <td colSpan={isEditMode ? 4 : 3} className="py-2 px-3 font-bold text-slate-900">{r.mapel}</td>
+                                </tr>
+                              ) : (
                                 <tr key={rIdx} className={r.isManual ? 'bg-amber-50/20' : ''}>
-                                  <td className="py-2 px-3 text-center text-slate-400 font-mono">{rIdx + 1}</td>
-                                  <td className="py-2 px-3 font-medium text-slate-900">
+                                  <td className="py-2 px-3 text-center text-slate-400 font-mono">{nomorRapor(grp.rows)[rIdx]}</td>
+                                  <td className={'py-2 px-3 font-medium text-slate-900' + (r.sub ? ' pl-8' : '')}>
                                     {r.mapel}
                                     {r.isManual && (
                                       <span className="ml-1.5 text-[9px] px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 font-bold uppercase">
