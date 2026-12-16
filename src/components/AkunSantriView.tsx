@@ -37,13 +37,13 @@ export const AkunSantriView: React.FC = () => {
     }
 
     try {
-      const res = db.buatAkun({
+      const res = await db.buatAkun({
         kelas,
         ulang: targetId ? [targetId] : undefined
       });
 
       loadData();
-      if (res.length === 0) {
+      if (!Array.isArray(res) || res.length === 0) {
         alert('Semua santri di kelas ini sudah memiliki akun.');
         return;
       }
