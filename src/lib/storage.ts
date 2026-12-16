@@ -646,6 +646,27 @@ class StorageEngine {
 
     const students = (this.state.Siswa || []).filter(s => s.kelas === d.kelas);
 
+    // Sub-kolom: tiap penilaian per jenis jadi kolom sendiri, diurutkan menurut tanggal (Tugas 1, Tugas 2, ...).
+    type Kol = { key: string; label: string; jenis: string; tanggal: string };
+    const kolom: { sumatif: Kol[]; formatif: Kol[] } = { sumatif: [], formatif: [] };
+    const bernilai = penilaian
+      .filter(r => r.jenis && !isNaN(parseFloat(String(r.nilai).replace(',', '.'))))
+      .slice()
+      .sort((a, b) => String(a.tanggal).localeCompare(String(b.tanggal)));
+    const jenisUrut: string[] = [];
+    bernilai.forEach(r => { if (!jenisUrut.includes(r.jenis)) jenisUrut.push(r.jenis); });
+    jenisUrut.forEach(j => {
+      const tgl = Array.from(new Set(bernilai.filter(r => r.jenis === j).map(r => String(r.tanggal))));
+      tgl.forEach((t, i) => {
+        (isSum(j) ? kolom.sumatif : kolom.formatif).push({
+          key: `${j}||${t}`,
+          label: tgl.length > 1 ? `${j} ${i + 1}` : j,
+          jenis: j,
+          tanggal: t
+        });
+      });
+    });
+
     return students.map(s => {
       const p = presensi.filter(r => r.siswa === s.nama);
       const kh = p.length ? (100 * p.filter(r => hadirStatus.includes(r.status)).length) / p.length : null;
@@ -682,6 +703,13 @@ class StorageEngine {
         }
       }
 
+      // Nilai per kolom (jenis + tanggal). Bila ada dua nilai di hari yang sama untuk jenis yang sama, dirata-rata.
+      const rincian: Record<string, number> = {};
+      [...kolom.sumatif, ...kolom.formatif].forEach(k => {
+        const a = avg(n.filter(r => r.jenis === k.jenis && String(r.tanggal) === k.tanggal).map(val));
+        if (a !== null) rincian[k.key] = Math.round(a);
+      });
+
       const ts = tps.map(t => {
         const scores = n.filter(r => r.tp === t.id).map(val);
         const v = avg(scores);
@@ -695,6 +723,8 @@ class StorageEngine {
         formatif: fo !== null ? Math.round(fo) : null,
         akhir,
         lengkap,
+        rincian,
+        kolom,
         deskripsi: this.deskripsiTP(ts, P)
       };
     });
