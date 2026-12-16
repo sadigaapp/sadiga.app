@@ -51,6 +51,13 @@ export const PenilaianEkskulView: React.FC<PenilaianEkskulViewProps> = ({ user }
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
+  // Daftar ekskul diatur di Pengaturan (kunci daftar_ekskul, dipisah ;). Nama yang sudah terpakai di data tetap ikut tampil.
+  const daftarPengaturan = (db.getSettings().daftar_ekskul || '').split(';').map((x: string) => x.trim()).filter(Boolean);
+  const ekskulList: string[] = Array.from(new Set([
+    ...(daftarPengaturan.length ? daftarPengaturan : DEFAULT_EKSKUL),
+    ...rows.map((r: any) => r.kegiatan).filter(Boolean)
+  ]));
+
   const loadData = () => {
     const sList = db.list('Siswa');
     const kegList = db.list('Kegiatan').filter((k: any) => k.jenis === 'Ekstrakurikuler');
@@ -78,6 +85,7 @@ export const PenilaianEkskulView: React.FC<PenilaianEkskulViewProps> = ({ user }
 
   const handleOpenAdd = () => {
     setEditingId(null);
+    setNamaEkskul(ekskulList[0] || '');
     setPredikat('A');
     setKeterangan('Aktif dan sangat disiplin dalam mengikuti latihan, menunjukkan penguasaan teknik yang sangat baik.');
     setError('');
@@ -235,7 +243,7 @@ export const PenilaianEkskulView: React.FC<PenilaianEkskulViewProps> = ({ user }
             className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white"
           >
             <option value="">Semua Ekstrakurikuler</option>
-            {DEFAULT_EKSKUL.map(e => (
+            {ekskulList.map(e => (
               <option key={e} value={e}>{e}</option>
             ))}
           </select>
@@ -373,7 +381,7 @@ export const PenilaianEkskulView: React.FC<PenilaianEkskulViewProps> = ({ user }
                   onChange={e => setNamaEkskul(e.target.value)}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white font-medium"
                 >
-                  {DEFAULT_EKSKUL.map(e => (
+                  {ekskulList.map(e => (
                     <option key={e} value={e}>{e}</option>
                   ))}
                 </select>
