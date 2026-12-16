@@ -31,9 +31,10 @@ export const LegerStatistikView: React.FC = () => {
     loadLeger();
   }, [kelas]);
 
-  const loadLeger = () => {
+  const loadLeger = async () => {
     setLoading(true);
     try {
+      await db.refreshRapor();
       const res = db.getLeger(kelas);
       setLegerData(res);
     } catch (err: any) {
