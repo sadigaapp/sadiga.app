@@ -855,6 +855,84 @@ class StorageEngine {
 
     const absen = this.rekapAbsen(d.kelas, P);
 
+    // Satu baris nilai akhir (memperhitungkan koreksi manual wali kelas).
+    const rowFor = (m: any, s: any) => {
+      const r = R[m.nama]?.[s.nama];
+      if (!r || r.akhir === null) return null;
+      const manual = (this.state.RaporAkademikManual || []).find(x =>
+        x.periode === per && x.kelas === d.kelas && x.siswa === s.nama && x.mapel === m.nama
+      );
+      return {
+        mapel: m.nama,
+        nilai: manual && manual.nilai !== undefined && manual.nilai !== '' ? parseFloat(manual.nilai) : r.akhir,
+        deskripsi: manual && manual.deskripsi ? manual.deskripsi : r.deskripsi,
+        isManual: !!manual,
+        autoDeskripsi: r.deskripsi
+      };
+    };
+
+    // Susunan khusus per jenjang (Pengaturan: urutan_mapel_smp / urutan_mapel_sma, mapel_induk).
+    const normN = (x: any) => String(x || '').trim().toLowerCase();
+    const jenjang = this.jenjangKelas(d.kelas, P);
+    const urutan = (jenjang ? P['urutan_mapel_' + jenjang] || '' : '').split(';').map((x: string) => x.trim()).filter(Boolean);
+    const induk: { nama: string; sub: string[] }[] = [];
+    (P.mapel_induk || '').split(';').map((x: string) => x.trim()).filter(Boolean).forEach((item: string) => {
+      const i = item.indexOf('=');
+      if (i < 1) return;
+      induk.push({ nama: item.slice(0, i).trim(), sub: item.slice(i + 1).split('|').map((x: string) => x.trim()).filter(Boolean) });
+    });
+    const subSet = new Set<string>();
+    induk.forEach(p => p.sub.forEach(n => subSet.add(normN(n))));
+    const GRUP_UMUM = ['mata pelajaran umum', 'kelompok a (umum)', 'kelompok b (umum)'];
+    const GRUP_PILIHAN = ['mata pelajaran pilihan', 'kelompok c (peminatan)'];
+    const GRUP_PONDOK = ['mata pelajaran pondok'];
+
+    const kelompokSusunan = (s: any) => {
+      const bukanSub = (m: any) => !subSet.has(normN(m.nama));
+      const umum = mp.filter(m => subSet.has(normN(m.nama)) || GRUP_UMUM.includes(normN(m.kelompok)));
+      const pilihan = mp.filter(m => bukanSub(m) && GRUP_PILIHAN.includes(normN(m.kelompok)));
+      const pondok = mp.filter(m => bukanSub(m) && GRUP_PONDOK.includes(normN(m.kelompok)));
+      const lain = mp.filter(m => bukanSub(m) && ![...GRUP_UMUM, ...GRUP_PILIHAN, ...GRUP_PONDOK].includes(normN(m.kelompok)));
+      const rowsOf = (list: any[]) => list.map(m => rowFor(m, s)).filter(Boolean) as any[];
+
+      const umumRows: any[] = [];
+      const dipakai = new Set<string>();
+      const tambahInduk = (p: { nama: string; sub: string[] }) => {
+        dipakai.add(normN(p.nama));
+        const subs = rowsOf(p.sub.map(n => umum.find(m => normN(m.nama) === normN(n))).filter(Boolean) as any[]).map(r => ({ ...r, sub: true }));
+        if (subs.length) {
+          umumRows.push({ mapel: p.nama, header: true });
+          umumRows.push(...subs);
+        }
+      };
+      urutan.forEach((nama: string) => {
+        const p = induk.find(x => normN(x.nama) === normN(nama));
+        if (p) {
+          if (!dipakai.has(normN(p.nama))) tambahInduk(p);
+          return;
+        }
+        const m = umum.find(x => bukanSub(x) && normN(x.nama) === normN(nama));
+        if (m) {
+          dipakai.add(normN(m.nama));
+          const r = rowFor(m, s);
+          if (r) umumRows.push(r);
+        }
+      });
+      induk.forEach(p => { if (!dipakai.has(normN(p.nama))) tambahInduk(p); });
+      umum.filter(m => bukanSub(m) && !dipakai.has(normN(m.nama))).forEach(m => {
+        const r = rowFor(m, s);
+        if (r) umumRows.push(r);
+      });
+
+      const hasil: { nama: string; rows: any[] }[] = [{ nama: 'Mata Pelajaran Umum', rows: umumRows }];
+      if (pilihan.length) hasil.push({ nama: 'Mata Pelajaran Pilihan', rows: rowsOf(pilihan) });
+      hasil.push({ nama: 'Mata Pelajaran Pondok', rows: rowsOf(pondok) });
+      Array.from(new Set(lain.map(m => m.kelompok || 'Mata Pelajaran'))).forEach(g => {
+        hasil.push({ nama: g, rows: rowsOf(lain.filter(m => (m.kelompok || 'Mata Pelajaran') === g)) });
+      });
+      return hasil.filter(g => g.rows.length > 0);
+    };
+
     const santri = (this.state.Siswa || [])
       .filter(s => s.kelas === d.kelas && (!d.siswa || s.nama === d.siswa))
       .map(s => {
@@ -864,27 +942,12 @@ class StorageEngine {
           nama: s.nama,
           nisg: s.nis,
           nisn: s.nisn || '',
-          kelompok: names.map(g => ({
-            nama: g,
-            rows: mp
-              .filter(m => grp(m) === g && R[m.nama]?.[s.nama] && R[m.nama][s.nama].akhir !== null)
-              .map(m => {
-                const r = R[m.nama][s.nama];
-                const manual = (this.state.RaporAkademikManual || []).find(x =>
-                  x.periode === per &&
-                  x.kelas === d.kelas &&
-                  x.siswa === s.nama &&
-                  x.mapel === m.nama
-                );
-                return {
-                  mapel: m.nama,
-                  nilai: manual && manual.nilai !== undefined && manual.nilai !== '' ? parseFloat(manual.nilai) : r.akhir,
-                  deskripsi: manual && manual.deskripsi ? manual.deskripsi : r.deskripsi,
-                  isManual: !!manual,
-                  autoDeskripsi: r.deskripsi
-                };
-              })
-          })).filter(g => g.rows.length > 0),
+          kelompok: urutan.length > 0
+            ? kelompokSusunan(s)
+            : names.map(g => ({
+                nama: g,
+                rows: mp.filter(m => grp(m) === g).map(m => rowFor(m, s)).filter(Boolean) as any[]
+              })).filter(g => g.rows.length > 0),
           sakit: w.sakit || String(absen[s.nama]?.sakit ?? 0),
           izin: w.izin || String(absen[s.nama]?.izin ?? 0),
           alfa: w.alfa || String(absen[s.nama]?.alfa ?? 0),
