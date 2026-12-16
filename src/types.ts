@@ -511,5 +511,7 @@ export const DEF_SETTINGS: Record<string, string> = {
   kepala_sekolah_sma: '',
   nipy_kepala_sekolah_sma: '',
   // Perlakuan nilai akhir bila ada komponen kosong: bobot (kosong = 0, sesuai persentase) | sesuaikan (bobot dibagi ulang) | tahan (nilai akhir dikosongkan)
-  nilai_akhir_belum_lengkap: 'bobot'
+  nilai_akhir_belum_lengkap: 'bobot',
+  // Daftar pilihan ekstrakurikuler, dipisah titik koma (;)
+  daftar_ekskul: 'Panahan & Futsal;Pramuka Penggalang;Khitobah & Muhadharah (Pidato);Kaligrafi & Seni Rupa;Robotik & Coding;Tilawatil Qur\'an & Seni Suara;Silat Tapak Suci;Jurnalistik & Majalah Dinding'
 };
