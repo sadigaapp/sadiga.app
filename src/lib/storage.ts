@@ -839,7 +839,7 @@ class StorageEngine {
     const wali = (this.state.Wali || []).filter(w => w.kelas === d.kelas && w.periode === per);
     const keg = (this.state.Kegiatan || []).filter(k => k.kelas === d.kelas && k.periode === per);
 
-    const URUT_KEL = ['Kelompok A (Umum)', 'Kelompok B (Umum)', 'Kelompok C (Peminatan)', 'Mata Pelajaran Pondok', 'Kegiatan Pondok'];
+    const URUT_KEL = ['Mata Pelajaran Umum', 'Kelompok A (Umum)', 'Kelompok B (Umum)', 'Kelompok C (Peminatan)', 'Mata Pelajaran Pondok', 'Kegiatan Pondok'];
     const grp = (m: any) => m.kelompok || 'Mata Pelajaran';
     const names: string[] = [];
     mp.forEach(m => {
