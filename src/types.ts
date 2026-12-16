@@ -364,12 +364,10 @@ export const ASPEK = ['Akhlak', 'Disiplin', 'Adab', 'Kebersihan', 'Ibadah', 'Tan
 export const ST = ['Hadir', 'Izin', 'Sakit', 'Alpa'] as const;
 
 export const KEL = [
-  'Kelompok A (Umum)',
-  'Kelompok B (Umum)',
-  'Kelompok C (Peminatan)',
+  'Mata Pelajaran Umum',
   'Mata Pelajaran Pondok',
-  'Languages',
-  "I'dadi"
+  "I'dadi",
+  'Languages'
 ];
 
 export const MUTK = ['Ibadah Wajib', 'Ibadah Sunnah', 'Halaqah Quran'];
@@ -513,5 +511,11 @@ export const DEF_SETTINGS: Record<string, string> = {
   // Perlakuan nilai akhir bila ada komponen kosong: bobot (kosong = 0, sesuai persentase) | sesuaikan (bobot dibagi ulang) | tahan (nilai akhir dikosongkan)
   nilai_akhir_belum_lengkap: 'bobot',
   // Daftar pilihan ekstrakurikuler, dipisah titik koma (;)
-  daftar_ekskul: 'Panahan & Futsal;Pramuka Penggalang;Khitobah & Muhadharah (Pidato);Kaligrafi & Seni Rupa;Robotik & Coding;Tilawatil Qur\'an & Seni Suara;Silat Tapak Suci;Jurnalistik & Majalah Dinding'
+  daftar_ekskul: 'Panahan & Futsal;Pramuka Penggalang;Khitobah & Muhadharah (Pidato);Kaligrafi & Seni Rupa;Robotik & Coding;Tilawatil Qur\'an & Seni Suara;Silat Tapak Suci;Jurnalistik & Majalah Dinding',
+  // Penandatangan rapor pondok. musyrif_kamar berformat "Nama Kamar=Nama Musyrif|NIPY" dipisah titik koma (NIPY boleh dikosongkan)
+  kepala_pondok: '',
+  nipy_kepala_pondok: '',
+  musyrif_kamar: '',
+  // Jenis penilaian yang selalu ikut tampil di semua mata pelajaran (dipisah titik koma). Dihitung sebagai Formatif kecuali ada di jenis_sumatif.
+  jenis_penilaian_tambahan: 'Remedial;Buku Catatan'
 };
