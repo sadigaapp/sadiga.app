@@ -337,8 +337,10 @@ class StorageEngine {
   }
 
   public getWaliKelas(username: string): string[] {
+    // Pencocokan tidak peduli huruf besar/kecil dan spasi di pinggir.
+    const u = String(username || '').trim().toLowerCase();
     return (this.state.Kelas || [])
-      .filter(k => k.wali_user === username)
+      .filter(k => u && String(k.wali_user || '').trim().toLowerCase() === u)
       .map(k => k.nama);
   }
 
@@ -392,7 +394,7 @@ class StorageEngine {
 
     const peranList = String(userRow.peran || userRow.role || 'guru')
       .split(',')
-      .map(x => x.trim())
+      .map(x => x.trim().toLowerCase())
       .filter(Boolean);
 
     let role: Role = 'guru';
@@ -400,6 +402,17 @@ class StorageEngine {
     else if (peranList.includes('mudir')) role = 'mudir';
     else if (peranList.length === 1 && peranList[0] === 'santri') role = 'santri';
     else if (peranList.length === 1 && peranList[0] === 'kepsek') role = 'kepsek';
+
+    // Ambil data Kelas terbaru dari cloud sebelum menentukan wali kelas, agar tidak bergantung pada cache browser.
+    try {
+      const { data: kelasCloud, error: kelasErr } = await supabase.from('kelas').select('*');
+      if (!kelasErr && kelasCloud && kelasCloud.length > 0) {
+        this.state.Kelas = kelasCloud as any;
+        this.saveLocal();
+      }
+    } catch {
+      // abaikan: pakai data lokal
+    }
 
     const user: UserSession = {
       username: userRow.username,
@@ -465,31 +478,50 @@ class StorageEngine {
     }
   }
 
-  public list(sheetName: string): any[] {
-    const list = this.state[sheetName as keyof DatabaseState] || [];
-    
-    // Background fetch dari Supabase menggunakan getTableName
-    const tableName = getTableName(sheetName);
-    // Supabase membatasi 1000 baris per permintaan, jadi ambil bertahap agar data besar (mis. presensi) tidak terpotong.
-    const fetchAll = async (): Promise<any[] | null> => {
+  // Ambil seluruh baris satu tabel dari Supabase. Diambil bertahap karena Supabase membatasi 1000 baris per permintaan.
+  private async muatDariCloud(sheetName: string): Promise<boolean> {
+    try {
+      const tableName = getTableName(sheetName);
       const out: any[] = [];
       for (let from = 0; ; from += 1000) {
         const { data, error } = await supabase.from(tableName).select('*').order('id').range(from, from + 999);
-        if (error) return null;
+        if (error) return false;
         out.push(...(data || []));
         if (!data || data.length < 1000) break;
       }
-      return out;
-    };
-    fetchAll().then(data => {
-      if (data && data.length > 0) {
-        (this.state as any)[sheetName] = data;
+      if (out.length > 0) {
+        (this.state as any)[sheetName] = out;
         if (sheetName === 'Pengaturan') this.ensureSettingKeys();
         this.saveLocal();
       }
-    }).catch(() => {});
+      this.waktuMuat[sheetName] = Date.now();
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
+  private waktuMuat: Record<string, number> = {};
+
+  public list(sheetName: string): any[] {
+    const list = this.state[sheetName as keyof DatabaseState] || [];
+    // Penyegaran di latar belakang; tampilan memakai data lokal dulu.
+    this.muatDariCloud(sheetName);
     return JSON.parse(JSON.stringify(list));
+  }
+
+  // Segarkan data yang dipakai perhitungan rekap/rapor/leger dari cloud dan TUNGGU hasilnya,
+  // supaya perhitungan tidak memakai cache browser yang usang. `force` mengabaikan jeda 30 detik.
+  public async refreshRapor(force = false): Promise<void> {
+    const sheets = ['Pengaturan', 'Siswa', 'Kelas', 'Mapel', 'JenisNilai', 'TP', 'Presensi', 'Penilaian', 'Perilaku',
+      'Wali', 'Kegiatan', 'NilaiPondok', 'Mutabaah', 'Setoran', 'PetaMI', 'Pengampu']
+      .filter(n => n in (this.state as any));
+    const now = Date.now();
+    await Promise.all(
+      sheets
+        .filter(n => force || !this.waktuMuat[n] || now - this.waktuMuat[n] > 30000)
+        .map(n => this.muatDariCloud(n))
+    );
   }
 
   public async saveRow(sheetName: string, d: any): Promise<boolean> {
@@ -883,6 +915,16 @@ class StorageEngine {
     const kls = (this.state.Kelas || []).find(k => k.nama === d.kelas) || {};
     const rows = (this.state.NilaiPondok || []).filter(r => r.kelas === d.kelas && r.periode === per);
 
+    // "Kamar A=Ust. Zaid|NIPY 123;Kamar B=Ust. Umar" -> peta kamar -> musyrif
+    const norm = (x: string) => String(x || '').trim().toLowerCase();
+    const petaMusyrif: Record<string, { nama: string; nipy: string }> = {};
+    (P.musyrif_kamar || '').split(';').map(x => x.trim()).filter(Boolean).forEach(item => {
+      const i = item.indexOf('=');
+      if (i < 1) return;
+      const [nama, nipy] = item.slice(i + 1).split('|').map(x => x.trim());
+      petaMusyrif[norm(item.slice(0, i))] = { nama: nama || '', nipy: nipy || '' };
+    });
+
     const KAT_PONDOK = ['Syakhsiyyah Islamiyyah', 'Languages', 'Tahsin dan Tahfizh', 'Multiple Intelligences', "I'dadi"];
 
     const santri = (this.state.Siswa || [])
@@ -891,6 +933,8 @@ class StorageEngine {
         nama: s.nama,
         nisg: s.nis,
         nisn: s.nisn || '',
+        kamar: s.kamar || '',
+        musyrif: petaMusyrif[norm(s.kamar || '')] || { nama: '', nipy: '' },
         kategori: KAT_PONDOK.map(k => ({
           nama: k,
           rows: rows.filter(r => r.siswa === s.nama && r.kategori === k).map(r => ({
@@ -910,6 +954,10 @@ class StorageEngine {
       wali: {
         nama: kls.wali || '',
         nipy: kls.nipy || ''
+      },
+      pondok: {
+        kepala: P.kepala_pondok || '',
+        nipy: P.nipy_kepala_pondok || ''
       },
       santri
     };
