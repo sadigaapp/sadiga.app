@@ -22,13 +22,14 @@ export const RekapNilaiView: React.FC = () => {
     if (mp.length > 0) setMapel(mp[0].nama);
   }, []);
 
-  const handleHitung = () => {
+  const handleHitung = async () => {
     if (!kelas || !mapel) {
       alert('Pilih kelas dan mata pelajaran.');
       return;
     }
     setLoading(true);
     try {
+      await db.refreshRapor(true);
       const res = db.rekap({ kelas, mapel });
       setRekapRows(res);
       setCalculated(true);
