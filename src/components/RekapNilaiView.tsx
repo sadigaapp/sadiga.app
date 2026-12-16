@@ -39,12 +39,26 @@ export const RekapNilaiView: React.FC = () => {
     }
   };
 
+  const kolomS: any[] = rekapRows[0]?.kolom?.sumatif || [];
+  const kolomF: any[] = rekapRows[0]?.kolom?.formatif || [];
+
   const handleExportPdf = () => {
-    const headers = ['Nama Santri', 'Kehadiran (%)', 'Sumatif', 'Formatif', 'Nilai Akhir', 'Deskripsi Capaian TP'];
+    const headers = [
+      'Nama Santri',
+      'Kehadiran (%)',
+      ...kolomS.map(j => `Sumatif: ${j.label}`),
+      'Sumatif (Rata-rata)',
+      ...kolomF.map(j => `Formatif: ${j.label}`),
+      'Formatif (Rata-rata)',
+      'Nilai Akhir',
+      'Deskripsi Capaian TP'
+    ];
     const rows = rekapRows.map(r => [
       r.siswa,
       r.kehadiran !== null ? `${r.kehadiran}%` : '-',
+      ...kolomS.map(j => (r.rincian?.[j.key] !== undefined ? r.rincian[j.key] : '-')),
       r.sumatif !== null ? r.sumatif : '-',
+      ...kolomF.map(j => (r.rincian?.[j.key] !== undefined ? r.rincian[j.key] : '-')),
       r.formatif !== null ? r.formatif : '-',
       r.akhir !== null ? `${r.akhir}${r.lengkap ? '' : ' *'}` : '-',
       r.deskripsi || '-'
@@ -145,14 +159,32 @@ export const RekapNilaiView: React.FC = () => {
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="bg-[#E9F2F2] text-[#1B5558] border-b border-slate-200 font-bold uppercase tracking-wider text-[11px]">
-                    <th className="py-2.5 px-3 w-10 text-center">No</th>
-                    <th className="py-2.5 px-3 w-48">Nama Santri</th>
-                    <th className="py-2.5 px-3 text-center">Kehadiran</th>
-                    <th className="py-2.5 px-3 text-center">Sumatif</th>
-                    <th className="py-2.5 px-3 text-center">Formatif</th>
-                    <th className="py-2.5 px-3 text-center w-24">Nilai Akhir</th>
-                    <th className="py-2.5 px-3">Deskripsi Capaian Otomatis (Rapor)</th>
+                  <tr className="bg-[#E9F2F2] text-[#1B5558] font-bold uppercase tracking-wider text-[11px]">
+                    <th rowSpan={2} className="py-2.5 px-3 w-10 text-center border-b border-slate-200">No</th>
+                    <th rowSpan={2} className="py-2.5 px-3 w-48 border-b border-slate-200">Nama Santri</th>
+                    <th rowSpan={2} className="py-2.5 px-3 text-center border-b border-slate-200">Kehadiran</th>
+                    {kolomS.length > 0
+                      ? <th colSpan={kolomS.length + 1} className="py-2 px-3 text-center border-b border-emerald-200/70">Sumatif</th>
+                      : <th rowSpan={2} className="py-2.5 px-3 text-center border-b border-slate-200">Sumatif</th>}
+                    {kolomF.length > 0
+                      ? <th colSpan={kolomF.length + 1} className="py-2 px-3 text-center border-b border-emerald-200/70">Formatif</th>
+                      : <th rowSpan={2} className="py-2.5 px-3 text-center border-b border-slate-200">Formatif</th>}
+                    <th rowSpan={2} className="py-2.5 px-3 text-center w-24 border-b border-slate-200">Nilai Akhir</th>
+                    <th rowSpan={2} className="py-2.5 px-3 border-b border-slate-200">Deskripsi Capaian Otomatis (Rapor)</th>
+                  </tr>
+                  <tr className="bg-[#E9F2F2] text-[#1B5558] font-semibold text-[10px] border-b border-slate-200">
+                    {kolomS.length > 0 && (
+                      <>
+                        {kolomS.map(j => <th key={'s' + j.key} title={j.tanggal} className="py-1.5 px-2 text-center normal-case">{j.label}</th>)}
+                        <th className="py-1.5 px-2 text-center normal-case font-bold">Rata-rata</th>
+                      </>
+                    )}
+                    {kolomF.length > 0 && (
+                      <>
+                        {kolomF.map(j => <th key={'f' + j.key} title={j.tanggal} className="py-1.5 px-2 text-center normal-case">{j.label}</th>)}
+                        <th className="py-1.5 px-2 text-center normal-case font-bold">Rata-rata</th>
+                      </>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -161,8 +193,14 @@ export const RekapNilaiView: React.FC = () => {
                       <td className="py-3 px-3 text-center font-mono text-slate-400">{idx + 1}</td>
                       <td className="py-3 px-3 font-semibold text-slate-900">{r.siswa}</td>
                       <td className="py-3 px-3 text-center font-mono">{r.kehadiran !== null ? `${r.kehadiran}%` : '-'}</td>
-                      <td className="py-3 px-3 text-center font-mono">{r.sumatif !== null ? r.sumatif : '-'}</td>
-                      <td className="py-3 px-3 text-center font-mono">{r.formatif !== null ? r.formatif : '-'}</td>
+                      {kolomS.map(j => (
+                        <td key={'s' + j.key} className="py-3 px-2 text-center font-mono text-slate-600">{r.rincian?.[j.key] !== undefined ? r.rincian[j.key] : '-'}</td>
+                      ))}
+                      <td className="py-3 px-3 text-center font-mono font-bold">{r.sumatif !== null ? r.sumatif : '-'}</td>
+                      {kolomF.map(j => (
+                        <td key={'f' + j.key} className="py-3 px-2 text-center font-mono text-slate-600">{r.rincian?.[j.key] !== undefined ? r.rincian[j.key] : '-'}</td>
+                      ))}
+                      <td className="py-3 px-3 text-center font-mono font-bold">{r.formatif !== null ? r.formatif : '-'}</td>
                       <td className="py-3 px-3 text-center">
                         <span className="inline-flex items-center justify-center font-bold text-sm px-2.5 py-0.5 rounded bg-emerald-50 text-[#1B5558] border border-emerald-200">
                           {r.akhir !== null ? r.akhir : '-'}
