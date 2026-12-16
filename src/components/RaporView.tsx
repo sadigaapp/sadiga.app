@@ -42,16 +42,17 @@ export const RaporView: React.FC<RaporViewProps> = ({ tipe, user }) => {
 
   const isAdmin = user.peran.includes('admin');
   const isKepsek = user.peran.includes('kepsek');
+  const isMudir = user.peran.includes('mudir');
   const userWaliClasses = user.wali || [];
   const isWaliOfCurrentClass = userWaliClasses.includes(kelas);
-  const canManageCurrentReport = isAdmin || isKepsek || isWaliOfCurrentClass;
+  const canManageCurrentReport = isAdmin || isMudir || isKepsek || isWaliOfCurrentClass;
 
   useEffect(() => {
     const s = db.list('Siswa');
     setAllSiswa(s);
 
     let kList = [...new Set(s.map(x => x.kelas).filter(Boolean))].sort();
-    if (!isAdmin && !isKepsek) {
+    if (!isAdmin && !isMudir && !isKepsek) {
       // Homeroom teachers can only choose classes they are homeroom teacher for
       kList = kList.filter(k => userWaliClasses.includes(k));
     }
@@ -60,7 +61,7 @@ export const RaporView: React.FC<RaporViewProps> = ({ tipe, user }) => {
     if (kList.length > 0) {
       setKelas(kList[0]);
     }
-  }, [isAdmin, isKepsek, user]);
+  }, [isAdmin, isMudir, isKepsek, user]);
 
   useEffect(() => {
     if (!kelas) return;
@@ -69,10 +70,11 @@ export const RaporView: React.FC<RaporViewProps> = ({ tipe, user }) => {
     loadPreview();
   }, [kelas, siswaNama, tipe]);
 
-  const loadPreview = () => {
+  const loadPreview = async () => {
     if (!kelas) return;
     setLoading(true);
     try {
+      await db.refreshRapor();
       const data = isPondok
         ? db.raporPondokData({ kelas, siswa: siswaNama || undefined })
         : db.raporData({ kelas, siswa: siswaNama || undefined });
