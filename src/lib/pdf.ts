@@ -1,6 +1,6 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { PRD } from '../types';
+import { PRD, nomorRapor } from '../types';
 
 export function formatDate(s: string): string {
   if (!s) return '-';
@@ -638,6 +638,10 @@ export function openRaporPrintWindow(D: any) {
         display: none !important;
       }
     }
+    @media screen {
+      body { background: #d1d5db; padding: 16px 0 24px; }
+      .pg { width: 215mm; margin: 0 auto 16px; padding: 12mm 14mm; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.25); }
+    }
   `;
 
   const nm = (n?: string, p?: string) => `<b><u>${escapeHtml(n || '.........................')}</u></b>${p ? '<br>NIPY. ' + escapeHtml(p) : ''}`;
@@ -717,14 +721,19 @@ export function openRaporPrintWindow(D: any) {
           <table>
             <thead>${th([['No', '28px'], ['Mata Pelajaran', '26%'], ['Nilai', '46px'], ['Deskripsi']])}</thead>
             <tbody>
-              ${g.rows.map((r: any, i: number) => `
+              ${(() => {
+                const no = nomorRapor(g.rows);
+                return g.rows.map((r: any, i: number) => r.header
+                  ? `<tr><td class="c">${no[i]}</td><td colspan="3"><b>${escapeHtml(r.mapel)}</b></td></tr>`
+                  : `
                 <tr>
-                  <td class="c">${i + 1}</td>
-                  <td>${escapeHtml(r.mapel)}</td>
+                  <td class="c">${no[i]}</td>
+                  <td${r.sub ? ' style="padding-left:16px"' : ''}>${escapeHtml(r.mapel)}</td>
                   <td class="c"><b>${escapeHtml(r.nilai)}</b></td>
                   <td class="d">${escapeHtml(r.deskripsi)}</td>
                 </tr>
-              `).join('')}
+              `).join('');
+              })()}
             </tbody>
           </table>
         `).join('') : sec('Nilai') + '<div class="box">Belum ada nilai akhir.</div>');
@@ -783,16 +792,16 @@ export function openRaporPrintWindow(D: any) {
           (.........................)
         </div>
         <div>
-          ${escapeHtml(sk.kota ? sk.kota + ', ' : '')}${tglIndo(sk.tanggal)}<br>Wali Kelas
+          ${escapeHtml(sk.kota ? sk.kota + ', ' : '')}${tglIndo(sk.tanggal)}<br>${pd ? 'Musyrif Kamar' : 'Wali Kelas'}
           <div class="sp"></div>
-          ${nm(D.wali?.nama, D.wali?.nipy)}
+          ${pd ? nm(s.musyrif?.nama, s.musyrif?.nipy) : nm(D.wali?.nama, D.wali?.nipy)}
         </div>
       </div>
       <div class="sg" style="justify-content:center">
         <div>
-          Mengetahui,<br>Kepala Sekolah
+          Mengetahui,<br>${pd ? 'Kepala Pondok' : 'Kepala Sekolah'}
           <div class="sp"></div>
-          ${nm(sk.kepsek, sk.nipy)}
+          ${pd ? nm(D.pondok?.kepala, D.pondok?.nipy) : nm(sk.kepsek, sk.nipy)}
         </div>
       </div>
     `;
@@ -812,6 +821,12 @@ export function openRaporPrintWindow(D: any) {
       <body>
         <button class="np" onclick="window.print()">Cetak / Simpan PDF (F4)</button>
         ${pages.join('')}
+        <script>
+          // Buka dialog cetak otomatis setelah halaman selesai dirender (tombol di atas tetap bisa dipakai untuk cetak ulang).
+          window.addEventListener('load', function () {
+            setTimeout(function () { window.print(); }, 500);
+          });
+        </script>
       </body>
     </html>
   `);
@@ -920,6 +935,12 @@ export function openAccountCardsPrintWindow(accounts: { nama: string; kelas: str
       <body>
         <button class="np" onclick="window.print()">Cetak Kartu Akun</button>
         ${cardsHtml}
+        <script>
+          // Buka dialog cetak otomatis setelah halaman selesai dirender (tombol di atas tetap bisa dipakai untuk cetak ulang).
+          window.addEventListener('load', function () {
+            setTimeout(function () { window.print(); }, 500);
+          });
+        </script>
       </body>
     </html>
   `);
