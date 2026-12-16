@@ -365,6 +365,7 @@ export const ST = ['Hadir', 'Izin', 'Sakit', 'Alpa'] as const;
 
 export const KEL = [
   'Mata Pelajaran Umum',
+  'Mata Pelajaran Pilihan',
   'Mata Pelajaran Pondok',
   "I'dadi",
   'Languages'
@@ -517,5 +518,22 @@ export const DEF_SETTINGS: Record<string, string> = {
   nipy_kepala_pondok: '',
   musyrif_kamar: '',
   // Jenis penilaian yang selalu ikut tampil di semua mata pelajaran (dipisah titik koma). Dihitung sebagai Formatif kecuali ada di jenis_sumatif.
-  jenis_penilaian_tambahan: 'Remedial;Buku Catatan'
+  jenis_penilaian_tambahan: 'Remedial;Buku Catatan',
+  // Susunan mata pelajaran di rapor akademik per jenjang (nama mapel, dipisah titik koma; pencocokan tidak peduli huruf besar/kecil)
+  urutan_mapel_smp: 'Pendidikan Agama dan Budi Pekerti;Pendidikan Pancasila;Bahasa Indonesia;Matematika;Ilmu Pengetahuan Alam (IPA);Ilmu Pengetahuan Sosial (IPS);Bahasa Inggris;Pendidikan Jasmani, Olahraga, dan Kesehatan (PJOK);Informatika;Seni Budaya dan Prakarya',
+  urutan_mapel_sma: 'Pendidikan Agama dan Budi Pekerti;Pendidikan Pancasila;Bahasa Indonesia;Matematika;Bahasa Inggris;Pendidikan Jasmani, Olahraga, dan Kesehatan (PJOK);Informatika;Seni Budaya dan Prakarya',
+  // Mapel induk: "Nama Induk=Sub 1|Sub 2|Sub 3". Sub-mapel tampil di bawah induknya (bukan di bagian Pondok).
+  mapel_induk: 'Pendidikan Agama dan Budi Pekerti=Aqidah Akhlak|Fiqih|Hadits'
 };
+
+
+// Nomor baris rapor akademik: baris biasa 1, 2, 3...; sub-mapel di bawah induk a., b., c.
+export function nomorRapor(rows: any[]): string[] {
+  let n = 0;
+  let k = 0;
+  return rows.map(r => {
+    if (r.sub) return String.fromCharCode(97 + k++) + '.';
+    k = 0;
+    return String(++n);
+  });
+}
