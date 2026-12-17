@@ -478,6 +478,46 @@ class StorageEngine {
     }
   }
 
+  // Baris yang gagal terkirim ke Supabase dicatat di sini (persisten) agar tidak hilang dan dicoba kirim ulang.
+  private pending: Record<string, string[]> = (() => {
+    try { return JSON.parse(localStorage.getItem('sadiga_pending_v1') || '{}'); } catch { return {}; }
+  })();
+
+  private simpanPending() {
+    try { localStorage.setItem('sadiga_pending_v1', JSON.stringify(this.pending)); } catch { /* abaikan */ }
+  }
+
+  private pesanSyncDitampilkan = new Set<string>();
+
+  // Kirim baris ke Supabase. supabase-js TIDAK melempar error saat gagal, melainkan mengembalikan { error }, jadi harus diperiksa.
+  private async kirimKeCloud(sheetName: string, rows: any[]): Promise<string | null> {
+    const ids = rows.map(r => r.id);
+    let pesan: string | null = null;
+    try {
+      const { error } = await supabase.from(getTableName(sheetName)).upsert(rows, { onConflict: 'id' });
+      if (error) pesan = error.message || String(error);
+    } catch (err: any) {
+      pesan = err?.message || String(err);
+    }
+    const daftar = new Set(this.pending[sheetName] || []);
+    if (pesan) {
+      ids.forEach(i => daftar.add(i));
+      console.warn(`Gagal sync ${sheetName} ke cloud:`, pesan);
+      if (!this.pesanSyncDitampilkan.has(pesan)) {
+        this.pesanSyncDitampilkan.add(pesan);
+        try {
+          alert(`Data tersimpan di browser ini, tetapi GAGAL tersimpan ke database (Supabase).\n\nTabel: ${getTableName(sheetName)}\nPesan: ${pesan}\n\nData lain tidak akan melihat nilai ini sebelum masalahnya diperbaiki.`);
+        } catch { /* abaikan */ }
+      }
+    } else {
+      ids.forEach(i => daftar.delete(i));
+    }
+    if (daftar.size) this.pending[sheetName] = Array.from(daftar);
+    else delete this.pending[sheetName];
+    this.simpanPending();
+    return pesan;
+  }
+
   // Ambil seluruh baris satu tabel dari Supabase. Diambil bertahap karena Supabase membatasi 1000 baris per permintaan.
   private async muatDariCloud(sheetName: string): Promise<boolean> {
     try {
@@ -488,6 +528,27 @@ class StorageEngine {
         if (error) return false;
         out.push(...(data || []));
         if (!data || data.length < 1000) break;
+      }
+      // Sekali per tabel setelah pembaruan ini: baris lokal yang tidak ada di cloud dianggap belum terkirim
+      // (mis. gagal sync diam-diam sebelumnya), lalu dipertahankan dan dikirim ulang agar tidak hilang.
+      const REKON = ['Penilaian', 'Presensi', 'Perilaku', 'Ujian', 'Mutabaah', 'Setoran', 'Kegiatan', 'Wali', 'NilaiPondok', 'MI'];
+      const kunciRekon = 'sadiga_rekon_v1_' + sheetName;
+      if (REKON.includes(sheetName) && !localStorage.getItem(kunciRekon)) {
+        const idCloud = new Set(out.map(r => r.id));
+        const hilang = ((this.state as any)[sheetName] || []).filter((r: any) => r.id && !idCloud.has(r.id)).map((r: any) => r.id);
+        if (hilang.length) this.pending[sheetName] = Array.from(new Set([...(this.pending[sheetName] || []), ...hilang]));
+        this.simpanPending();
+        localStorage.setItem(kunciRekon, '1');
+      }
+      // Baris lokal yang belum berhasil terkirim dipertahankan (dan dicoba kirim ulang), bukan ditimpa data cloud.
+      const tertunda = new Set(this.pending[sheetName] || []);
+      if (tertunda.size) {
+        const lokal: any[] = ((this.state as any)[sheetName] || []).filter((r: any) => tertunda.has(r.id));
+        const idLokal = new Set(lokal.map(r => r.id));
+        const gabung = out.filter(r => !idLokal.has(r.id)).concat(lokal);
+        out.length = 0;
+        out.push(...gabung);
+        if (lokal.length) this.kirimKeCloud(sheetName, lokal);
       }
       if (out.length > 0) {
         (this.state as any)[sheetName] = out;
@@ -584,12 +645,7 @@ class StorageEngine {
 
     this.saveLocal();
 
-    try {
-      const tableName = getTableName(sheetName);
-      await supabase.from(tableName).upsert([d], { onConflict: 'id' });
-    } catch (err) {
-      console.warn('Gagal sync ke cloud:', err);
-    }
+    await this.kirimKeCloud(sheetName, [d]);
 
     return true;
   }
@@ -607,12 +663,7 @@ class StorageEngine {
 
     this.saveLocal();
 
-    try {
-      const tableName = getTableName(sheetName);
-      await supabase.from(tableName).upsert(items, { onConflict: 'id' });
-    } catch (err) {
-      console.warn('Gagal sync batch ke cloud:', err);
-    }
+    await this.kirimKeCloud(sheetName, items);
 
     return items.length;
   }
@@ -641,6 +692,40 @@ class StorageEngine {
     return true;
   }
 
+  // Samakan format tanggal ke YYYY-MM-DD supaya bisa dibandingkan dengan periode (data impor bisa berformat lain).
+  private tglIso(x: any): string {
+    const t = String(x ?? '').trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(t)) return t.slice(0, 10);
+    const m = t.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/);
+    if (m) {
+      let a = parseInt(m[1], 10), b = parseInt(m[2], 10);
+      const th = m[3];
+      // Format bulan/tanggal/tahun (Google Sheets AS) bila bagian pertama <= 12 dan kedua > 12; selain itu anggap tanggal/bulan/tahun.
+      let hari = a, bulan = b;
+      if (a <= 12 && b > 12) { bulan = a; hari = b; }
+      return `${th}-${String(bulan).padStart(2, '0')}-${String(hari).padStart(2, '0')}`;
+    }
+    return t;
+  }
+
+  // Ringkasan data yang terbaca untuk kelas + mapel, untuk membantu menelusuri nilai yang "tidak terbaca".
+  public diagnosaRekap(kelas: string, mapel: string) {
+    const P = this.getSettings();
+    const semua = (this.state.Penilaian || []).filter(r => r.kelas === kelas && r.mapel === mapel);
+    const dalam = semua.filter(r =>
+      (!P.mulai || this.tglIso(r.tanggal) >= P.mulai) && (!P.selesai || this.tglIso(r.tanggal) <= P.selesai));
+    const luar = semua.filter(r => !dalam.includes(r));
+    return {
+      total: semua.length,
+      dalam: dalam.length,
+      luar: luar.length,
+      mulai: P.mulai || '',
+      selesai: P.selesai || '',
+      contohLuar: Array.from(new Set(luar.map(r => String(r.tanggal)))).slice(0, 5),
+      jenisDalam: Array.from(new Set(dalam.map(r => r.jenis))).filter(Boolean)
+    };
+  }
+
   public rekap(d: { kelas: string; mapel: string }): any[] {
     if (!d || !d.kelas || !d.mapel) throw new Error('Pilih kelas dan mata pelajaran.');
     const P = this.getSettings();
@@ -662,15 +747,15 @@ class StorageEngine {
     const presensi = (this.state.Presensi || []).filter(r =>
       r.kelas === d.kelas &&
       r.mapel === d.mapel &&
-      (!P.mulai || r.tanggal >= P.mulai) &&
-      (!P.selesai || r.tanggal <= P.selesai)
+      (!P.mulai || this.tglIso(r.tanggal) >= P.mulai) &&
+      (!P.selesai || this.tglIso(r.tanggal) <= P.selesai)
     );
 
     const penilaian = (this.state.Penilaian || []).filter(r =>
       r.kelas === d.kelas &&
       r.mapel === d.mapel &&
-      (!P.mulai || r.tanggal >= P.mulai) &&
-      (!P.selesai || r.tanggal <= P.selesai)
+      (!P.mulai || this.tglIso(r.tanggal) >= P.mulai) &&
+      (!P.selesai || this.tglIso(r.tanggal) <= P.selesai)
     );
 
     const tingkatKelas = String(d.kelas || '').trim().split(/[\s\-_.]+/)[0];
@@ -678,8 +763,9 @@ class StorageEngine {
 
     const students = (this.state.Siswa || []).filter(s => s.kelas === d.kelas);
 
-    // Sub-kolom: tiap penilaian per jenis jadi kolom sendiri, diurutkan menurut tanggal (Tugas 1, Tugas 2, ...).
-    type Kol = { key: string; label: string; jenis: string; tanggal: string };
+    // Sub-kolom: tiap nilai jadi kolom sendiri (Tugas 1, Tugas 2, ...), diurutkan menurut tanggal.
+    // Beberapa nilai dengan jenis yang sama di hari yang sama tetap mendapat kolom masing-masing.
+    type Kol = { key: string; label: string; jenis: string; tanggal: string; idx: number };
     const kolom: { sumatif: Kol[]; formatif: Kol[] } = { sumatif: [], formatif: [] };
     const bernilai = penilaian
       .filter(r => r.jenis && !isNaN(parseFloat(String(r.nilai).replace(',', '.'))))
@@ -688,13 +774,23 @@ class StorageEngine {
     const jenisUrut: string[] = [];
     bernilai.forEach(r => { if (!jenisUrut.includes(r.jenis)) jenisUrut.push(r.jenis); });
     jenisUrut.forEach(j => {
-      const tgl = Array.from(new Set(bernilai.filter(r => r.jenis === j).map(r => String(r.tanggal))));
-      tgl.forEach((t, i) => {
+      const entri = bernilai.filter(r => r.jenis === j);
+      const tgl = Array.from(new Set(entri.map(r => String(r.tanggal))));
+      const slot: { tanggal: string; idx: number }[] = [];
+      tgl.forEach(t => {
+        // Jumlah kolom pada tanggal ini = banyaknya nilai terbanyak yang dimiliki satu santri pada hari itu.
+        const perSiswa: Record<string, number> = {};
+        entri.filter(r => String(r.tanggal) === t).forEach(r => { perSiswa[r.siswa] = (perSiswa[r.siswa] || 0) + 1; });
+        const maks = Math.max(1, ...Object.values(perSiswa));
+        for (let i = 0; i < maks; i++) slot.push({ tanggal: t, idx: i });
+      });
+      slot.forEach((sl, i) => {
         (isSum(j) ? kolom.sumatif : kolom.formatif).push({
-          key: `${j}||${t}`,
-          label: tgl.length > 1 ? `${j} ${i + 1}` : j,
+          key: `${j}||${sl.tanggal}||${sl.idx}`,
+          label: slot.length > 1 ? `${j} ${i + 1}` : j,
           jenis: j,
-          tanggal: t
+          tanggal: sl.tanggal,
+          idx: sl.idx
         });
       });
     });
@@ -735,11 +831,17 @@ class StorageEngine {
         }
       }
 
-      // Nilai per kolom (jenis + tanggal). Bila ada dua nilai di hari yang sama untuk jenis yang sama, dirata-rata.
+      // Nilai per kolom (jenis + tanggal + urutan di hari itu). Urutan di hari yang sama dibuat tetap lewat pengurutan id.
       const rincian: Record<string, number> = {};
       [...kolom.sumatif, ...kolom.formatif].forEach(k => {
-        const a = avg(n.filter(r => r.jenis === k.jenis && String(r.tanggal) === k.tanggal).map(val));
-        if (a !== null) rincian[k.key] = Math.round(a);
+        const e = n
+          .filter(r => r.jenis === k.jenis && String(r.tanggal) === k.tanggal)
+          .slice()
+          .sort((x, y) => String(x.id).localeCompare(String(y.id)));
+        if (e[k.idx] !== undefined) {
+          const v = val(e[k.idx]);
+          if (v !== null && !isNaN(v)) rincian[k.key] = Math.round(v);
+        }
       });
 
       const ts = tps.map(t => {
@@ -799,8 +901,8 @@ class StorageEngine {
     const harian: Record<string, Record<string, string[]>> = {};
     (this.state.Presensi || [])
       .filter(r => r.kelas === kelas &&
-        (!P.mulai || r.tanggal >= P.mulai) &&
-        (!P.selesai || r.tanggal <= P.selesai))
+        (!P.mulai || this.tglIso(r.tanggal) >= P.mulai) &&
+        (!P.selesai || this.tglIso(r.tanggal) <= P.selesai))
       .forEach(r => {
         const h = (harian[r.siswa] = harian[r.siswa] || {});
         (h[r.tanggal] = h[r.tanggal] || []).push(r.status);
@@ -1026,8 +1128,10 @@ class StorageEngine {
     };
   }
 
-  public draftPondok(d: { kelas: string }): number {
+  public async draftPondok(d: { kelas: string; segarkan?: boolean }): Promise<number> {
     if (!d || !d.kelas) throw new Error('Pilih kelas.');
+    // Ambil data terbaru (setoran, mutaba'ah, nilai, dst.) dari cloud dulu agar draf tidak memakai cache browser yang usang.
+    if (d.segarkan !== false) await this.refreshRapor(true);
     const P = this.getSettings();
     const per = this.getPeriode();
     const user = this.getSession()!;
@@ -1110,6 +1214,7 @@ class StorageEngine {
     }
 
     let count = 0;
+    const berubah: any[] = [];
     cand.forEach(c => {
       const old = this.state.NilaiPondok.find(x =>
         x.periode === per &&
@@ -1122,29 +1227,35 @@ class StorageEngine {
       if (old && old.sumber === 'manual') return;
 
       if (old) {
+        const sama = old.predikat === c.predikat && old.deskripsi === c.deskripsi && old.sumber === 'otomatis';
         Object.assign(old, c, { sumber: 'otomatis' });
+        if (!sama) berubah.push(old);
       } else {
-        this.state.NilaiPondok.push({
+        const baru = {
           id: getUuid(),
           periode: per,
           kelas: d.kelas,
           sumber: 'otomatis',
           oleh: user.username,
           ...c
-        });
+        };
+        this.state.NilaiPondok.push(baru);
+        berubah.push(baru);
       }
       count++;
     });
 
     this.saveLocal();
+    // Simpan juga ke Supabase (sebelumnya draf hanya tersimpan di browser ini dan hilang saat data cloud dimuat).
+    if (berubah.length) await this.kirimKeCloud('NilaiPondok', berubah);
     return count;
   }
 
   private computeSikap(kelas: string, P: Record<string, string>): Record<string, { predikat: string; deskripsi: string }> {
     const rows = (this.state.Perilaku || []).filter(r =>
       r.kelas === kelas &&
-      (!P.mulai || r.tanggal >= P.mulai) &&
-      (!P.selesai || r.tanggal <= P.selesai)
+      (!P.mulai || this.tglIso(r.tanggal) >= P.mulai) &&
+      (!P.selesai || this.tglIso(r.tanggal) <= P.selesai)
     );
     const out: Record<string, { predikat: string; deskripsi: string }> = {};
 
@@ -1191,8 +1302,8 @@ class StorageEngine {
     const items = [...(this.state.ItemMutabaah || [])].sort((x, y) => (+x.urut || 0) - (+y.urut || 0));
     const rows = (this.state.Mutabaah || []).filter(r =>
       r.kelas === kelas &&
-      (!P.mulai || r.tanggal >= P.mulai) &&
-      (!P.selesai || r.tanggal <= P.selesai)
+      (!P.mulai || this.tglIso(r.tanggal) >= P.mulai) &&
+      (!P.selesai || this.tglIso(r.tanggal) <= P.selesai)
     );
 
     const out: Record<string, { kelompok: string; predikat: string; deskripsi: string }[]> = {};
@@ -1252,8 +1363,8 @@ class StorageEngine {
     const target = parseFloat(kls.target_ziyadah || '0') || 0;
     const rows = (this.state.Setoran || []).filter(r =>
       r.kelas === kelas &&
-      (!P.mulai || r.tanggal >= P.mulai) &&
-      (!P.selesai || r.tanggal <= P.selesai)
+      (!P.mulai || this.tglIso(r.tanggal) >= P.mulai) &&
+      (!P.selesai || this.tglIso(r.tanggal) <= P.selesai)
     );
 
     const A = parseFloat(P.tfz_bsb || '90');
@@ -1517,8 +1628,8 @@ class StorageEngine {
     const rows = (this.state.Mutabaah || []).filter(r =>
       r.siswa === s.nama &&
       r.kelas === s.kelas &&
-      (!P.mulai || r.tanggal >= P.mulai) &&
-      (!P.selesai || r.tanggal <= P.selesai)
+      (!P.mulai || this.tglIso(r.tanggal) >= P.mulai) &&
+      (!P.selesai || this.tglIso(r.tanggal) <= P.selesai)
     ).map(r => ({ tanggal: r.tanggal, selesai: r.selesai }));
 
     return {
@@ -1773,10 +1884,10 @@ class StorageEngine {
     });
 
     const perilaku = (this.state.Perilaku || []).filter(r =>
-      r.kelas === kelas && (!P.mulai || r.tanggal >= P.mulai) && (!P.selesai || r.tanggal <= P.selesai)
+      r.kelas === kelas && (!P.mulai || this.tglIso(r.tanggal) >= P.mulai) && (!P.selesai || this.tglIso(r.tanggal) <= P.selesai)
     );
     const setoran = (this.state.Setoran || []).filter(r =>
-      r.kelas === kelas && (!P.mulai || r.tanggal >= P.mulai) && (!P.selesai || r.tanggal <= P.selesai)
+      r.kelas === kelas && (!P.mulai || this.tglIso(r.tanggal) >= P.mulai) && (!P.selesai || this.tglIso(r.tanggal) <= P.selesai)
     );
 
     const kls = (this.state.Kelas || []).find(k => k.nama === kelas) || {};
