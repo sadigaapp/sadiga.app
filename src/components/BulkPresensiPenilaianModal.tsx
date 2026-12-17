@@ -63,19 +63,18 @@ export const BulkPresensiPenilaianModal: React.FC<BulkPresensiPenilaianModalProp
   }, [kelas, mod]);
 
   // Filter TPs based on selected mapel and class level
-  const tingkatKelas = String(kelas || '').trim().split(/[\s\-_.]+/)[0];
-  const filteredTps = allTp.filter(t => t.mapel === mapel && t.tingkat === tingkatKelas);
+  const filteredTps = db.tpUntuk(kelas, mapel);
 
   // Update Jenis based on selected mapel
   useEffect(() => {
     const jn = db.list('JenisNilai').filter((j: any) => j.mapel === mapel).map((j: any) => j.nama);
-    if (jn.length > 0) {
-      setJenisList(jn);
-      setJenis(jn[0]);
-    } else {
-      setJenisList(['Tugas Harian', 'Ulangan Harian', 'UTS', 'UAS', 'Praktik']);
-      setJenis('Tugas Harian');
-    }
+    // Jenis tambahan (Pengaturan: jenis_penilaian_tambahan) ikut tampil di semua mapel.
+    const tambahan = (db.getSettings().jenis_penilaian_tambahan || '')
+      .split(';').map((x: string) => x.trim()).filter(Boolean);
+    const dasar = jn.length > 0 ? jn : ['Tugas Harian', 'Ulangan Harian', 'UTS', 'UAS', 'Praktik'];
+    const gabung: string[] = Array.from(new Set([...dasar, ...tambahan]));
+    setJenisList(gabung);
+    setJenis(dasar[0]);
   }, [mapel]);
 
   const handleUpdateEntry = (nama: string, field: 'val' | 'catatan', value: string) => {
@@ -194,6 +193,15 @@ export const BulkPresensiPenilaianModal: React.FC<BulkPresensiPenilaianModalProp
                 onChange={e => setTanggal(e.target.value)}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white focus:outline-none focus:ring-2 focus:ring-[#1B5558]"
               />
+              {(() => {
+                const P = db.getSettings();
+                const luar = tanggal && ((P.mulai && tanggal < P.mulai) || (P.selesai && tanggal > P.selesai));
+                return luar ? (
+                  <p className="mt-1 text-[10px] leading-snug text-amber-700">
+                    Tanggal ini di luar periode semester ({P.mulai} s/d {P.selesai}), jadi tidak akan ikut dihitung di rekap dan rapor. Ubah periode di Pengaturan bila perlu.
+                  </p>
+                ) : null;
+              })()}
             </div>
 
             <div>
