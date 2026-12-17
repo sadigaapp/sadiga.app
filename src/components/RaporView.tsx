@@ -75,6 +75,17 @@ export const RaporView: React.FC<RaporViewProps> = ({ tipe, user }) => {
     setLoading(true);
     try {
       await db.refreshRapor();
+      // Rapor pondok: susun draf otomatis dari data terbaru (nilai manual tidak ditimpa). Dilewati bila rapor sudah diterbitkan.
+      if (isPondok && canManageCurrentReport) {
+        const terbit = ((db.state as any).Kelas || []).find((k: any) => k.nama === kelas)?.rapor_terbit === 'ya';
+        if (!terbit) {
+          try {
+            await db.draftPondok({ kelas, segarkan: false });
+          } catch {
+            // belum ada data untuk dibuat draf; lanjut menampilkan apa adanya
+          }
+        }
+      }
       const data = isPondok
         ? db.raporPondokData({ kelas, siswa: siswaNama || undefined })
         : db.raporData({ kelas, siswa: siswaNama || undefined });
