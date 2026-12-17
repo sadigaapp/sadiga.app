@@ -10,6 +10,7 @@ export const RekapNilaiView: React.FC = () => {
   const [mapel, setMapel] = useState('');
   const [rekapRows, setRekapRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [diag, setDiag] = useState<any>(null);
   const [calculated, setCalculated] = useState(false);
 
   useEffect(() => {
@@ -31,6 +32,7 @@ export const RekapNilaiView: React.FC = () => {
     try {
       await db.refreshRapor(true);
       const res = db.rekap({ kelas, mapel });
+      setDiag(db.diagnosaRekap(kelas, mapel));
       setRekapRows(res);
       setCalculated(true);
     } catch (err: any) {
@@ -219,12 +221,20 @@ export const RekapNilaiView: React.FC = () => {
               </table>
             </div>
 
+            {diag && (
+              <div className={'px-4 py-2 border-t text-[11px] ' + (diag.luar > 0 || diag.total === 0 ? 'bg-amber-50 text-amber-800 border-amber-100' : 'bg-slate-50 text-slate-500 border-slate-100')}>
+                {diag.total === 0
+                  ? 'Tidak ada data nilai untuk kelas dan mata pelajaran ini di data yang termuat.'
+                  : `Terbaca ${diag.dalam} dari ${diag.total} nilai untuk mapel ini (periode ${diag.mulai || '-'} s/d ${diag.selesai || '-'}).`}
+                {diag.luar > 0 && ` ${diag.luar} nilai berada di luar periode dan tidak ikut dihitung. Contoh tanggal: ${diag.contohLuar.join(', ')}.`}
+              </div>
+            )}
             <div className="p-4 bg-slate-50 border-t border-slate-100 text-[11px] text-slate-500 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <span className="flex items-center gap-1.5">
                 <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
                 Tanda bintang (*) menandakan salah satu komponen (kehadiran, sumatif, atau formatif) belum tercatat. Perlakuannya diatur di Pengaturan: nilai_akhir_belum_lengkap (bobot / sesuaikan / tahan).
               </span>
-              <span>Ambang Ketuntasan TP: {P.tuntas} (Cukup: &le;{P.batas_cukup}, Baik: &le;{P.batas_baik})</span>
+              <span>Ambang Ketuntasan TP (KKM kelas {kelas}): {db.kkmKelas(kelas, P)} (Cukup: &le;{P.batas_cukup}, Baik: &le;{P.batas_baik})</span>
             </div>
           </div>
         )}
