@@ -468,6 +468,8 @@ export const DEF_SETTINGS: Record<string, string> = {
   jenis_sumatif: 'UTS,UAS',
   status_hadir: 'Hadir',
   tuntas: '75',
+  // KKM per tingkat kelas, mis. "1=70;2=72;3=74;4=75;5=75;6=78". Tingkat yang tidak tercantum memakai KKM umum (tuntas).
+  kkm_per_tingkat: '',
   batas_cukup: '85',
   batas_baik: '95',
   sebutan: 'Santri',
