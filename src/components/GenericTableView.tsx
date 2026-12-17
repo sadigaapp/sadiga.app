@@ -317,7 +317,7 @@ const kelasList = [...new Set([...kelasListFromMaster, ...kelasListFromSiswa])].
       return;
     }
     try {
-      const count = db.draftPondok({ kelas: fKelas });
+      const count = await db.draftPondok({ kelas: fKelas });
       alert(`Berhasil membuat/memperbarui ${count} catatan draf Rapor Pondok.`);
       loadData();
     } catch (err: any) {
