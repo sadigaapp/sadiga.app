@@ -285,21 +285,40 @@ class StorageEngine {
   }
 
   // Jenjang dari nama kelas: "7A Putra", "VIII B", "10 IPA", "XI-1", dst. Daftar tingkat diatur di Pengaturan.
-  private jenjangKelas(namaKelas: string, P: Record<string, string>): 'smp' | 'sma' | '' {
+  // Tingkat kelas dari nama: "7A Putra" -> 7, "VIII B" -> 8, "XI-1" -> 11, "3 Ali" -> 3. NaN bila tidak dikenali.
+  private tingkatKelas(x: string): number {
     const romawi: Record<string, number> = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8, IX: 9, X: 10, XI: 11, XII: 12 };
-    const tingkat = (x: string): number => {
-      const t = (x || '').trim().toUpperCase();
-      const m = t.match(/^(\d{1,2}|[IVX]+)/);
-      if (!m) return NaN;
-      return /^\d/.test(m[1]) ? parseInt(m[1], 10) : (romawi[m[1]] ?? NaN);
-    };
-    const t = tingkat(namaKelas);
+    const t = (x || '').trim().toUpperCase();
+    const m = t.match(/^(\d{1,2}|[IVX]+)/);
+    if (!m) return NaN;
+    return /^\d/.test(m[1]) ? parseInt(m[1], 10) : (romawi[m[1]] ?? NaN);
+  }
+
+  private jenjangKelas(namaKelas: string, P: Record<string, string>): 'smp' | 'sma' | '' {
+    const t = this.tingkatKelas(namaKelas);
     if (isNaN(t)) return '';
     for (const j of ['smp', 'sma'] as const) {
-      const daftar = (P['kelas_' + j] || '').split(',').map(tingkat);
+      const daftar = (P['kelas_' + j] || '').split(',').map(x => this.tingkatKelas(x));
       if (daftar.includes(t)) return j;
     }
     return '';
+  }
+
+  // KKM untuk satu kelas. Pengaturan kkm_per_tingkat berformat "1=70;2=72;3=74" (angka atau romawi);
+  // tingkat yang tidak tercantum memakai KKM umum (kunci tuntas).
+  public kkmKelas(namaKelas: string, P: Record<string, string> = this.getSettings()): number {
+    const umum = parseFloat(P.tuntas || '75') || 75;
+    const t = this.tingkatKelas(namaKelas);
+    if (isNaN(t)) return umum;
+    for (const item of (P.kkm_per_tingkat || '').split(';')) {
+      const i = item.indexOf('=');
+      if (i < 1) continue;
+      if (this.tingkatKelas(item.slice(0, i)) === t) {
+        const v = parseFloat(item.slice(i + 1).replace(',', '.'));
+        if (!isNaN(v) && v > 0) return v;
+      }
+    }
+    return umum;
   }
 
   // Identitas sekolah untuk satu kelas. Kepala sekolah/NIPY sengaja tidak jatuh ke nilai umum
@@ -859,7 +878,7 @@ class StorageEngine {
         lengkap,
         rincian,
         kolom,
-        deskripsi: this.deskripsiTP(ts, P)
+        deskripsi: this.deskripsiTP(ts, { ...P, tuntas: String(this.kkmKelas(d.kelas, P)) })
       };
     });
   }
@@ -1958,7 +1977,7 @@ class StorageEngine {
     const sorted = [...rows].sort((a, b) => a.siswa.localeCompare(b.siswa));
 
     const subjectStats: Record<string, { avg: number; min: number; max: number; passRate: number }> = {};
-    const tuntasLimit = parseFloat(P.tuntas || '75') || 75;
+    const tuntasLimit = this.kkmKelas(kelas, P);
 
     mapels.forEach(m => {
       const vals = rows.map(r => r.scores[m.nama]).filter((v): v is number => v !== null && !isNaN(v));
