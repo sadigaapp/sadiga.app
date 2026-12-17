@@ -285,6 +285,27 @@ class StorageEngine {
   }
 
   // Jenjang dari nama kelas: "7A Putra", "VIII B", "10 IPA", "XI-1", dst. Daftar tingkat diatur di Pengaturan.
+  // Kelompok mapel pondok dalam bentuk baku. Tahan terhadap huruf besar/kecil dan tanda petik lengkung (I’dadi).
+  private kelompokPondok(k: any): 'Languages' | "I'dadi" | 'Kegiatan Pondok' | '' {
+    const t = String(k || '').trim().toLowerCase().replace(/[\u2018\u2019\u02bc`´]/g, "'");
+    if (t === 'languages') return 'Languages';
+    if (t === "i'dadi") return "I'dadi";
+    if (t === 'kegiatan pondok') return 'Kegiatan Pondok';
+    return '';
+  }
+
+  // TP untuk satu mapel di satu kelas. Dicocokkan lewat tingkat, jadi TP "VII", "7", atau "VII A" berlaku untuk kelas VII / 7A.
+  public tpUntuk(namaKelas: string, mapel: string): any[] {
+    const norm = (x: any) => String(x || '').trim().toLowerCase();
+    const tk = this.tingkatKelas(namaKelas);
+    const awal = String(namaKelas || '').trim().split(/[\s\-_.]+/)[0];
+    return (this.state.TP || []).filter(t => {
+      if (norm(t.mapel) !== norm(mapel)) return false;
+      const tt = this.tingkatKelas(t.tingkat);
+      return !isNaN(tk) && !isNaN(tt) ? tt === tk : t.tingkat === awal;
+    });
+  }
+
   // Tingkat kelas dari nama: "7A Putra" -> 7, "VIII B" -> 8, "XI-1" -> 11, "3 Ali" -> 3. NaN bila tidak dikenali.
   private tingkatKelas(x: string): number {
     const romawi: Record<string, number> = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8, IX: 9, X: 10, XI: 11, XII: 12 };
@@ -777,8 +798,7 @@ class StorageEngine {
       (!P.selesai || this.tglIso(r.tanggal) <= P.selesai)
     );
 
-    const tingkatKelas = String(d.kelas || '').trim().split(/[\s\-_.]+/)[0];
-    const tps = (this.state.TP || []).filter(t => t.mapel === d.mapel && t.tingkat === tingkatKelas);
+    const tps = this.tpUntuk(d.kelas, d.mapel);
 
     const students = (this.state.Siswa || []).filter(s => s.kelas === d.kelas);
 
@@ -863,11 +883,17 @@ class StorageEngine {
         }
       });
 
-      const ts = tps.map(t => {
+      let ts = tps.map(t => {
         const scores = n.filter(r => r.tp === t.id).map(val);
         const v = avg(scores);
         return v === null ? null : { deskripsi: t.deskripsi, nilai: v };
       }).filter(Boolean) as { deskripsi: string; nilai: number }[];
+
+      // Tidak ada nilai yang dipilihkan TP-nya: pakai semua TP mapel + tingkat ini dengan rata-rata nilai santri.
+      if (!ts.length && tps.length && (P.tp_otomatis || 'ya').toLowerCase() !== 'tidak') {
+        const rata = avg(n.map(val).filter(v => !isNaN(v)));
+        if (rata !== null) ts = tps.map(t => ({ deskripsi: t.deskripsi, nilai: rata }));
+      }
 
       return {
         siswa: s.nama,
@@ -878,9 +904,23 @@ class StorageEngine {
         lengkap,
         rincian,
         kolom,
-        deskripsi: this.deskripsiTP(ts, { ...P, tuntas: String(this.kkmKelas(d.kelas, P)) })
+        // Bila tidak ada nilai yang terhubung ke TP, deskripsi dibuat dari nilai akhir memakai kalimat baku di Pengaturan.
+        deskripsi: ts.length || akhir === null
+          ? this.deskripsiTP(ts, { ...P, tuntas: String(this.kkmKelas(d.kelas, P)) })
+          : this.deskripsiTanpaTP(akhir, d.mapel, { ...P, tuntas: String(this.kkmKelas(d.kelas, P)) })
       };
     });
+  }
+
+  // Deskripsi otomatis dari nilai akhir (untuk mapel yang TP-nya belum diisi). Kalimat dapat diubah di Pengaturan
+  // (deskripsi_akhir_sangat_baik / _baik / _cukup / _kurang) dengan penanda {sebutan} dan {mapel}.
+  private deskripsiTanpaTP(akhir: number, mapel: string, P: Record<string, string>): string {
+    const T = parseFloat(P.tuntas || '75') || 75;
+    const C = parseFloat(P.batas_cukup || '85') || 85;
+    const B = parseFloat(P.batas_baik || '95') || 95;
+    const kunci = akhir > B ? 'sangat_baik' : akhir > C ? 'baik' : akhir >= T ? 'cukup' : 'kurang';
+    const tpl = P['deskripsi_akhir_' + kunci] || DEF_SETTINGS['deskripsi_akhir_' + kunci as keyof typeof DEF_SETTINGS] || '';
+    return String(tpl).replace(/\{sebutan\}/g, P.sebutan || 'Santri').replace(/\{mapel\}/g, mapel);
   }
 
   private deskripsiTP(ts: { deskripsi: string; nilai: number }[], P: Record<string, string>): string {
@@ -946,7 +986,7 @@ class StorageEngine {
     if (!d || !d.kelas) throw new Error('Pilih kelas.');
     const P = this.getSettings();
     const per = this.getPeriode();
-    const mp = (this.state.Mapel || []).filter(m => !['Languages', "I'dadi", 'Kegiatan Pondok'].includes(m.kelompok));
+    const mp = (this.state.Mapel || []).filter(m => !this.kelompokPondok(m.kelompok));
 
     const R: Record<string, Record<string, any>> = {};
     mp.forEach(m => {
@@ -1163,13 +1203,13 @@ class StorageEngine {
       return PRD[3];
     };
 
-    const pondokMapels = (this.state.Mapel || []).filter(m => ['Languages', "I'dadi"].includes(m.kelompok));
+    const pondokMapels = (this.state.Mapel || []).filter(m => ['Languages', "I'dadi"].includes(this.kelompokPondok(m.kelompok)));
     pondokMapels.forEach(m => {
       this.rekap({ kelas: d.kelas, mapel: m.nama }).forEach(r => {
         if (r.akhir !== null) {
           cand.push({
             siswa: r.siswa,
-            kategori: m.kelompok,
+            kategori: this.kelompokPondok(m.kelompok),
             subjek: m.nama,
             predikat: getPredikat(r.akhir),
             deskripsi: r.deskripsi
