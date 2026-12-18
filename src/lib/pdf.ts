@@ -757,15 +757,16 @@ export function openRaporPrintWindow(D: any) {
 
     const pr = pd ? '' : sec('Prestasi') + `
       <table>
-        <thead>${th([['No', '28px'], ['Jenis Prestasi'], ['Keterangan']])}</thead>
+        <thead>${th([['No', '28px'], ['Jenis Prestasi'], ['Pencapaian', '90px'], ['Keterangan']])}</thead>
         <tbody>
           ${s.prestasi?.length ? s.prestasi.map((e: any, i: number) => `
             <tr>
               <td class="c">${i + 1}</td>
               <td>${escapeHtml(e.kegiatan)}</td>
+              <td class="c">${escapeHtml(e.nilai)}</td>
               <td class="d">${escapeHtml(e.keterangan)}</td>
             </tr>
-          `).join('') : '<tr><td class="c">-</td><td>-</td><td>-</td></tr>'}
+          `).join('') : '<tr><td class="c">-</td><td>-</td><td>-</td><td>-</td></tr>'}
         </tbody>
       </table>
     `;
