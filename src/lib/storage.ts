@@ -1012,7 +1012,7 @@ class StorageEngine {
       return (i < 0 ? 99 : i) - (j < 0 ? 99 : j);
     });
 
-    const slim = (k: any) => ({ kegiatan: k.kegiatan, nilai: k.nilai, keterangan: k.keterangan });
+    const slim = (k: any) => ({ id: k.id, kegiatan: k.kegiatan, nilai: k.nilai, keterangan: k.keterangan });
 
     const absen = this.rekapAbsen(d.kelas, P);
 
