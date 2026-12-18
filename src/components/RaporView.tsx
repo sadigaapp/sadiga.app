@@ -29,6 +29,8 @@ export const RaporView: React.FC<RaporViewProps> = ({ tipe, user }) => {
   const [isPublished, setIsPublished] = useState(false);
   const [loading, setLoading] = useState(false);
   const [previewData, setPreviewData] = useState<any | null>(null);
+  const [diagPondok, setDiagPondok] = useState<any | null>(null);
+  const [draftPesan, setDraftPesan] = useState('');
 
   // Edit Mode state
   const [isEditMode, setIsEditMode] = useState(false);
@@ -81,8 +83,10 @@ export const RaporView: React.FC<RaporViewProps> = ({ tipe, user }) => {
         if (!terbit) {
           try {
             await db.draftPondok({ kelas, segarkan: false });
-          } catch {
-            // belum ada data untuk dibuat draf; lanjut menampilkan apa adanya
+            setDraftPesan('');
+          } catch (e: any) {
+            // lanjut menampilkan apa adanya; pesannya ditampilkan di panel diagnosa bila rapor kosong
+            setDraftPesan(e?.message || String(e));
           }
         }
       }
@@ -90,6 +94,7 @@ export const RaporView: React.FC<RaporViewProps> = ({ tipe, user }) => {
         ? db.raporPondokData({ kelas, siswa: siswaNama || undefined })
         : db.raporData({ kelas, siswa: siswaNama || undefined });
       setPreviewData(data);
+      if (isPondok) setDiagPondok(db.diagnosaPondok(kelas));
     } catch {
       setPreviewData(null);
     } finally {
@@ -278,6 +283,20 @@ export const RaporView: React.FC<RaporViewProps> = ({ tipe, user }) => {
           <span className="text-slate-400">Ukuran Kertas: Folio/F4 (215 &times; 330 mm)</span>
         </div>
 
+        {isPondok && diagPondok && !loading && !(previewData?.santri || []).some((s: any) => (s.kategori || []).some((k: any) => (k.rows || []).length > 0)) && (
+          <div className="mb-4 p-3 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-relaxed">
+            <p className="font-bold mb-1">Rapor pondok belum terisi. Sumber data kelas {kelas} (periode {diagPondok.mulai || '-'} s/d {diagPondok.selesai || '-'}):</p>
+            <ul className="list-disc pl-4 space-y-0.5">
+              <li>Mapel kelompok Languages / I'dadi: {diagPondok.mapelPondok.length} ({diagPondok.mapelPondok.join(', ') || 'belum ada'}); nilainya dalam periode: {diagPondok.nilaiMapelPondok}</li>
+              <li>Setoran Tahsin &amp; Tahfizh: {diagPondok.setoran.dalam} dalam periode (dari {diagPondok.setoran.total})</li>
+              <li>Mutaba'ah: {diagPondok.mutabaah.dalam} dalam periode (dari {diagPondok.mutabaah.total})</li>
+              <li>Log Perilaku: {diagPondok.perilaku.dalam} dalam periode (dari {diagPondok.perilaku.total})</li>
+              <li>Penilaian MI: {diagPondok.mi}; baris rapor pondok tersimpan: {diagPondok.tersimpan}</li>
+            </ul>
+            {draftPesan && <p className="mt-1">Pesan penyusunan draf: {draftPesan}</p>}
+          </div>
+        )}
+
         {loading ? (
           <div className="py-16 text-center text-xs text-slate-400">Menyusun pratinjau rapor...</div>
         ) : !previewData || !previewData.santri || previewData.santri.length === 0 ? (
@@ -421,6 +440,41 @@ export const RaporView: React.FC<RaporViewProps> = ({ tipe, user }) => {
                         <p className="text-xs text-slate-600 italic">
                           "{s.catatan || 'Tingkatkan terus prestasi dan akhlak mulia dalam setiap langkah.'}"
                         </p>
+                      </div>
+                    </div>
+
+                    {/* Ekstrakurikuler & Prestasi (tampil juga di lembar cetak) */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="p-3 bg-white rounded-lg border border-slate-200 space-y-1.5">
+                        <span className="font-bold text-[11px] text-slate-700 uppercase">Ekstrakurikuler</span>
+                        {(s.ekskul || []).length > 0 ? (
+                          <ul className="text-xs text-slate-600 space-y-1">
+                            {s.ekskul.map((e: any, i: number) => (
+                              <li key={i}>
+                                <b>{e.kegiatan}</b>{e.nilai ? ` (${e.nilai})` : ''}
+                                {e.keterangan ? <span className="block text-slate-500">{e.keterangan}</span> : null}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="text-xs text-slate-400 italic">Belum ada data ekstrakurikuler pada periode ini.</p>
+                        )}
+                      </div>
+
+                      <div className="p-3 bg-white rounded-lg border border-slate-200 space-y-1.5">
+                        <span className="font-bold text-[11px] text-slate-700 uppercase">Prestasi</span>
+                        {(s.prestasi || []).length > 0 ? (
+                          <ul className="text-xs text-slate-600 space-y-1">
+                            {s.prestasi.map((e: any, i: number) => (
+                              <li key={i}>
+                                <b>{e.kegiatan}</b>
+                                {e.keterangan ? <span className="block text-slate-500">{e.keterangan}</span> : null}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="text-xs text-slate-400 italic">Belum ada data prestasi pada periode ini.</p>
+                        )}
                       </div>
                     </div>
                   </div>
