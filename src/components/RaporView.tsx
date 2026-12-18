@@ -12,7 +12,9 @@ import {
   X,
   AlertCircle,
   Sparkles,
-  ShieldAlert
+  ShieldAlert,
+  Plus,
+  Trash2
 } from 'lucide-react';
 
 interface RaporViewProps {
@@ -41,6 +43,13 @@ export const RaporView: React.FC<RaporViewProps> = ({ tipe, user }) => {
     deskripsi: string;
     autoDeskripsi?: string;
   } | null>(null);
+
+  // Edit manual ekskul & prestasi (disimpan di tabel Kegiatan, sama dengan menu Ekskul & Prestasi)
+  const [editKeg, setEditKeg] = useState<{
+    id?: string; siswa: string; jenis: 'Ekstrakurikuler' | 'Prestasi'; kegiatan: string; nilai: string; keterangan: string;
+  } | null>(null);
+  const [kegError, setKegError] = useState('');
+  const [kegSaving, setKegSaving] = useState(false);
 
   const isAdmin = user.peran.includes('admin');
   const isKepsek = user.peran.includes('kepsek');
@@ -124,6 +133,43 @@ export const RaporView: React.FC<RaporViewProps> = ({ tipe, user }) => {
       alert(nextState ? `Rapor kelas ${kelas} berhasil diterbitkan.` : `Rapor kelas ${kelas} ditarik.`);
     } catch (err: any) {
       alert(err?.message || 'Gagal mengubah status publikasi rapor.');
+    }
+  };
+
+  const handleSaveKeg = async () => {
+    if (!editKeg) return;
+    if (!editKeg.kegiatan.trim()) {
+      setKegError('Nama kegiatan / prestasi wajib diisi.');
+      return;
+    }
+    setKegSaving(true);
+    setKegError('');
+    try {
+      await db.api('save', 'Kegiatan', {
+        ...(editKeg.id ? { id: editKeg.id } : {}),
+        kelas,
+        siswa: editKeg.siswa,
+        jenis: editKeg.jenis,
+        kegiatan: editKeg.kegiatan.trim(),
+        nilai: editKeg.nilai.trim(),
+        keterangan: editKeg.keterangan.trim()
+      });
+      setEditKeg(null);
+      loadPreview();
+    } catch (err: any) {
+      setKegError(err?.message || 'Gagal menyimpan.');
+    } finally {
+      setKegSaving(false);
+    }
+  };
+
+  const handleDeleteKeg = async (id: string) => {
+    if (!confirm('Hapus baris ini dari rapor?')) return;
+    try {
+      await db.api('remove', 'Kegiatan', { id });
+      loadPreview();
+    } catch (err: any) {
+      alert(err?.message || 'Gagal menghapus.');
     }
   };
 
@@ -446,11 +492,25 @@ export const RaporView: React.FC<RaporViewProps> = ({ tipe, user }) => {
                     {/* Ekstrakurikuler & Prestasi (tampil juga di lembar cetak) */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div className="p-3 bg-white rounded-lg border border-slate-200 space-y-1.5">
-                        <span className="font-bold text-[11px] text-slate-700 uppercase">Ekstrakurikuler</span>
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-[11px] text-slate-700 uppercase">Ekstrakurikuler</span>
+                          {isEditMode && canManageCurrentReport && (
+                            <button type="button" onClick={() => { setKegError(''); setEditKeg({ siswa: s.nama, jenis: 'Ekstrakurikuler', kegiatan: '', nilai: '', keterangan: '' }); }}
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1B5558] hover:underline cursor-pointer">
+                              <Plus className="w-3 h-3" /> Tambah
+                            </button>
+                          )}
+                        </div>
                         {(s.ekskul || []).length > 0 ? (
                           <ul className="text-xs text-slate-600 space-y-1">
                             {s.ekskul.map((e: any, i: number) => (
                               <li key={i}>
+                                {isEditMode && canManageCurrentReport && (
+                                  <span className="float-right inline-flex items-center gap-1.5">
+                                    <button type="button" title="Ubah" onClick={() => { setKegError(''); setEditKeg({ id: e.id, siswa: s.nama, jenis: 'Ekstrakurikuler', kegiatan: e.kegiatan || '', nilai: e.nilai || '', keterangan: e.keterangan || '' }); }} className="text-slate-400 hover:text-[#1B5558] cursor-pointer"><Edit3 className="w-3 h-3" /></button>
+                                    <button type="button" title="Hapus" onClick={() => handleDeleteKeg(e.id)} className="text-slate-400 hover:text-rose-600 cursor-pointer"><Trash2 className="w-3 h-3" /></button>
+                                  </span>
+                                )}
                                 <b>{e.kegiatan}</b>{e.nilai ? ` (${e.nilai})` : ''}
                                 {e.keterangan ? <span className="block text-slate-500">{e.keterangan}</span> : null}
                               </li>
@@ -462,12 +522,26 @@ export const RaporView: React.FC<RaporViewProps> = ({ tipe, user }) => {
                       </div>
 
                       <div className="p-3 bg-white rounded-lg border border-slate-200 space-y-1.5">
-                        <span className="font-bold text-[11px] text-slate-700 uppercase">Prestasi</span>
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-[11px] text-slate-700 uppercase">Prestasi</span>
+                          {isEditMode && canManageCurrentReport && (
+                            <button type="button" onClick={() => { setKegError(''); setEditKeg({ siswa: s.nama, jenis: 'Prestasi', kegiatan: '', nilai: '', keterangan: '' }); }}
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1B5558] hover:underline cursor-pointer">
+                              <Plus className="w-3 h-3" /> Tambah
+                            </button>
+                          )}
+                        </div>
                         {(s.prestasi || []).length > 0 ? (
                           <ul className="text-xs text-slate-600 space-y-1">
                             {s.prestasi.map((e: any, i: number) => (
                               <li key={i}>
-                                <b>{e.kegiatan}</b>
+                                {isEditMode && canManageCurrentReport && (
+                                  <span className="float-right inline-flex items-center gap-1.5">
+                                    <button type="button" title="Ubah" onClick={() => { setKegError(''); setEditKeg({ id: e.id, siswa: s.nama, jenis: 'Prestasi', kegiatan: e.kegiatan || '', nilai: e.nilai || '', keterangan: e.keterangan || '' }); }} className="text-slate-400 hover:text-[#1B5558] cursor-pointer"><Edit3 className="w-3 h-3" /></button>
+                                    <button type="button" title="Hapus" onClick={() => handleDeleteKeg(e.id)} className="text-slate-400 hover:text-rose-600 cursor-pointer"><Trash2 className="w-3 h-3" /></button>
+                                  </span>
+                                )}
+                                <b>{e.kegiatan}</b>{e.nilai ? ` (${e.nilai})` : ''}
                                 {e.keterangan ? <span className="block text-slate-500">{e.keterangan}</span> : null}
                               </li>
                             ))}
@@ -484,6 +558,53 @@ export const RaporView: React.FC<RaporViewProps> = ({ tipe, user }) => {
           </div>
         )}
       </div>
+
+      {/* Modal edit ekskul & prestasi */}
+      {editKeg && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 md:p-6 bg-slate-900/60 backdrop-blur-xs">
+          <div className="w-full max-w-md bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-sm text-slate-900">
+                  {editKeg.id ? 'Ubah' : 'Tambah'} {editKeg.jenis === 'Prestasi' ? 'Prestasi' : 'Ekstrakurikuler'}
+                </h3>
+                <p className="text-[11px] text-slate-500 font-medium">{editKeg.siswa} • Kelas {kelas}</p>
+              </div>
+              <button type="button" onClick={() => setEditKeg(null)} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-200/60 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-6 space-y-3 text-xs">
+              {kegError && <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-medium">{kegError}</div>}
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
+                  {editKeg.jenis === 'Prestasi' ? 'Nama Lomba / Prestasi' : 'Nama Ekstrakurikuler'}
+                </label>
+                <input value={editKeg.kegiatan} onChange={e => setEditKeg({ ...editKeg, kegiatan: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1B5558]" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
+                  {editKeg.jenis === 'Prestasi' ? 'Pencapaian (mis. JUARA 1)' : 'Nilai / Predikat'}
+                </label>
+                <input value={editKeg.nilai} onChange={e => setEditKeg({ ...editKeg, nilai: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1B5558]" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">Keterangan</label>
+                <textarea rows={3} value={editKeg.keterangan} onChange={e => setEditKeg({ ...editKeg, keterangan: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1B5558]" />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setEditKeg(null)} className="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 font-semibold cursor-pointer">Batal</button>
+                <button type="button" disabled={kegSaving} onClick={handleSaveKeg} className="px-5 py-2 rounded-lg bg-[#1B5558] hover:bg-[#143F41] text-white font-semibold cursor-pointer disabled:opacity-50">
+                  {kegSaving ? 'Menyimpan...' : 'Simpan'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Manual Subject Edit Modal */}
       {editingSubject && (
