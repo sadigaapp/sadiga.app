@@ -1187,6 +1187,37 @@ class StorageEngine {
     };
   }
 
+  // Ringkasan sumber data Rapor Pondok untuk satu kelas (dipakai panel diagnosa di Rapor Pondok).
+  public diagnosaPondok(kelas: string) {
+    const P = this.getSettings();
+    const per = this.getPeriode();
+    const dalam = (r: any) => (!P.mulai || r.tanggal >= P.mulai) && (!P.selesai || r.tanggal <= P.selesai);
+    const kelasIni = (r: any) => r.kelas === kelas;
+
+    const mapelPondok = (this.state.Mapel || [])
+      .filter(m => ['Languages', "I'dadi"].includes(this.kelompokPondok(m.kelompok)))
+      .map(m => m.nama);
+    const nilaiMapelPondok = (this.state.Penilaian || [])
+      .filter(r => kelasIni(r) && mapelPondok.includes(r.mapel) && dalam(r)).length;
+
+    const hitung = (rows: any[] | undefined) => {
+      const semua = (rows || []).filter(kelasIni);
+      return { total: semua.length, dalam: semua.filter(dalam).length };
+    };
+
+    return {
+      mulai: P.mulai || '',
+      selesai: P.selesai || '',
+      mapelPondok,
+      nilaiMapelPondok,
+      setoran: hitung(this.state.Setoran),
+      mutabaah: hitung(this.state.Mutabaah),
+      perilaku: hitung(this.state.Perilaku),
+      mi: (this.state.MI || []).filter(r => kelasIni(r) && r.periode === per).length,
+      tersimpan: (this.state.NilaiPondok || []).filter(r => kelasIni(r) && r.periode === per).length
+    };
+  }
+
   public async draftPondok(d: { kelas: string; segarkan?: boolean }): Promise<number> {
     if (!d || !d.kelas) throw new Error('Pilih kelas.');
     // Ambil data terbaru (setoran, mutaba'ah, nilai, dst.) dari cloud dulu agar draf tidak memakai cache browser yang usang.
