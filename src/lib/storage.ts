@@ -1695,7 +1695,7 @@ class StorageEngine {
         username: un,
         nama: s.nama,
         role: 'santri',
-        hash: hash(pw),
+        password: pw,
         peran: 'santri',
         siswa: s.id,
         wajib_ganti: '1'
