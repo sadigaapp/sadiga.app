@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { UserSession } from '../types';
 import {
+  Trophy,
   CalendarCheck,
   GraduationCap,
   FileSpreadsheet,
@@ -52,6 +53,7 @@ const MENU_ITEMS: MenuDef[] = [
   // Kesiswaan
   { key: 'Perilaku', label: 'Log Perilaku', icon: ShieldCheck, group: 'Kesiswaan' },
   { key: 'Mutabaah', label: "Mutaba'ah Yaumiyah", icon: CheckSquare, group: 'Kesiswaan' },
+  { key: 'Leaderboard', label: "Leaderboard Mutaba'ah", icon: Trophy, group: 'Kesiswaan' },
   { key: 'Piket', label: 'Piket Musyrif', icon: BedDouble, group: 'Kesiswaan', musyrifOnly: true },
   { key: 'Setoran', label: 'Tahsin & Tahfizh', icon: BookMarked, group: 'Kesiswaan' },
   { key: 'Ekskul', label: 'Penilaian Ekskul', icon: Award, group: 'Kesiswaan' },
@@ -67,6 +69,7 @@ const MENU_ITEMS: MenuDef[] = [
 
   // Santri
   { key: 'MutSaya', label: "Mutaba'ah Saya", icon: CheckSquare, group: 'Santri' },
+  { key: 'LeaderSaya', label: "Leaderboard", icon: Trophy, group: 'Santri' },
   { key: 'RaporSaya', label: 'Rapor Saya', icon: Award, group: 'Santri' },
 
   // Data Induk
