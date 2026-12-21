@@ -1708,6 +1708,124 @@ class StorageEngine {
     return out;
   }
 
+  // Santri / orang tua mengisi mutaba'ah sendiri. Identitas diambil dari sesi login (bukan dari kiriman form),
+  // tanggal hanya boleh hari ini sampai HARI_MUNDUR hari ke belakang.
+  // Ambil data terbaru dari server dulu: browser santri biasanya belum punya data mutaba'ah
+  // dari musyrif, jadi tanpa ini isian bisa tercatat ganda pada tanggal yang sama.
+  private async segarkanMutabaah(): Promise<void> {
+    await Promise.all(['Pengaturan', 'Siswa', 'ItemMutabaah', 'Mutabaah'].map(n => this.muatDariCloud(n)));
+  }
+
+  // Leaderboard mutaba'ah semua santri.
+  // Skor = total ibadah yang dicentang / (jumlah hari dalam rentang x jumlah item) x 100.
+  // Hari yang tidak diisi dihitung nol, jadi santri yang rutin mengisi dan rajin beribadah ada di atas.
+  public async leaderboardMutabaah(opt: { rentang: '7' | '30' | 'semester'; kelas?: string }): Promise<any> {
+    await this.segarkanMutabaah();
+    const P = this.getSettings();
+    const lokal = (t: Date) =>
+      `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+    const geser = (iso: string, n: number) => {
+      const [y, m, d] = iso.split('-').map(Number);
+      return lokal(new Date(y, m - 1, d + n));
+    };
+    const selisihHari = (a: string, b: string) => {
+      const [y1, m1, d1] = a.split('-').map(Number);
+      const [y2, m2, d2] = b.split('-').map(Number);
+      return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
+    };
+
+    const hariIni = lokal(new Date());
+    let akhir = P.selesai && P.selesai < hariIni ? P.selesai : hariIni;
+    let awal = opt.rentang === '7' ? geser(akhir, -6) : opt.rentang === '30' ? geser(akhir, -29) : (P.mulai || geser(akhir, -29));
+    if (P.mulai && awal < P.mulai) awal = P.mulai;
+    if (awal > akhir) awal = akhir;
+    const nHari = selisihHari(awal, akhir) + 1;
+
+    const items = this.state.ItemMutabaah || [];
+    const idValid = new Set(items.map(i => i.id));
+    const nItem = items.length;
+
+    const kelasDipilih = opt.kelas && opt.kelas !== 'semua' ? opt.kelas : null;
+    const siswa = (this.state.Siswa || []).filter(s => !kelasDipilih || s.kelas === kelasDipilih);
+
+    const rows = (this.state.Mutabaah || []).filter(r => {
+      const t = this.tglIso(r.tanggal);
+      return t >= awal && t <= akhir;
+    });
+
+    const baris = siswa.map(s => {
+      const miliknya = rows.filter(r => r.siswa === s.nama && r.kelas === s.kelas);
+      const hari = new Set<string>();
+      let centang = 0;
+      miliknya.forEach(r => {
+        hari.add(this.tglIso(r.tanggal));
+        centang += String(r.selesai || '').split(',').filter(id => id && idValid.has(id)).length;
+      });
+      const hariTerisi = hari.size;
+      const skor = nItem ? Math.round((100 * centang) / (nHari * nItem)) : 0;
+      const rata = nItem && hariTerisi ? Math.round((100 * centang) / (hariTerisi * nItem)) : 0;
+      return { id: s.id, nama: s.nama, kelas: s.kelas, hariTerisi, rata, skor };
+    });
+
+    baris.sort((a, b) => b.skor - a.skor || b.hariTerisi - a.hariTerisi || a.nama.localeCompare(b.nama));
+    const peringkat = baris.map((b, i) => {
+      const prev = baris[i - 1];
+      const sama = prev && prev.skor === b.skor && prev.hariTerisi === b.hariTerisi;
+      return { ...b, rank: sama ? 0 : i + 1 };
+    });
+    // Skor dan hari terisi yang sama berbagi peringkat.
+    for (let i = 0; i < peringkat.length; i++) {
+      if (peringkat[i].rank === 0) peringkat[i].rank = peringkat[i - 1].rank;
+    }
+
+    return {
+      awal,
+      akhir,
+      nHari,
+      nItem,
+      kelasList: [...new Set((this.state.Siswa || []).map(s => s.kelas).filter(Boolean))].sort(),
+      baris: peringkat
+    };
+  }
+
+  public async muatMutabaahSaya(): Promise<any> {
+    await this.segarkanMutabaah();
+    return this.mutabaahSaya();
+  }
+
+  public async isiMutabaahSaya(d: { tanggal: string; selesai: string[] }): Promise<boolean> {
+    const HARI_MUNDUR = 7;
+    await this.segarkanMutabaah();
+    const user = this.getSession()!;
+    const s = this.state.Siswa.find(x => x.id === user.siswa);
+    if (user.role !== 'santri' || !s) throw new Error('Akses ditolak.');
+
+    const lokal = (t: Date) =>
+      `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+    const tgl = String(d?.tanggal || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(tgl)) throw new Error('Tanggal tidak valid.');
+    const hariIni = new Date();
+    const batas = new Date(hariIni.getFullYear(), hariIni.getMonth(), hariIni.getDate() - HARI_MUNDUR);
+    if (tgl > lokal(hariIni)) throw new Error('Tanggal tidak boleh melewati hari ini.');
+    if (tgl < lokal(batas)) throw new Error(`Hanya bisa mengisi sampai ${HARI_MUNDUR} hari ke belakang.`);
+
+    const P = this.getSettings();
+    if ((P.mulai && tgl < P.mulai) || (P.selesai && tgl > P.selesai)) {
+      throw new Error('Tanggal ini di luar periode semester aktif.');
+    }
+
+    const valid = new Set((this.state.ItemMutabaah || []).map(i => i.id));
+    const ids = Array.from(new Set((d?.selesai || []).filter(id => valid.has(id))));
+
+    return this.saveRow('Mutabaah', {
+      tanggal: tgl,
+      kelas: s.kelas,
+      siswa: s.nama,
+      selesai: ids.join(','),
+      oleh: user.username
+    });
+  }
+
   public mutabaahSaya(): any {
     const user = this.getSession()!;
     const s = this.state.Siswa.find(x => x.id === user.siswa);
@@ -1727,6 +1845,12 @@ class StorageEngine {
       items,
       rows
     };
+  }
+
+  // Ambil data terbaru (termasuk status rapor terbit) dari server, lalu susun rapor santri yang login.
+  public async muatRaporSaya(d: { tipe: 'akademik' | 'pondok' }): Promise<any> {
+    await this.refreshRapor(true);
+    return this.raporSaya(d);
   }
 
   public raporSaya(d: { tipe: 'akademik' | 'pondok' }): any {
