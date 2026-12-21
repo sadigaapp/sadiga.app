@@ -1636,23 +1636,54 @@ class StorageEngine {
     return out;
   }
 
+  // Ganti sandi diperiksa terhadap data di SERVER (bukan cache browser), karena browser santri
+  // biasanya belum punya baris akunnya di data lokal.
   public async gantiSandi(d: { lama: string; baru: string }): Promise<boolean> {
     const user = this.getSession()!;
     if (!d || !d.lama || !d.baru) throw new Error('Isi kata sandi lama dan baru.');
     if (d.baru.length < 6) throw new Error('Kata sandi baru minimal 6 karakter.');
 
-    const r = this.state.Pengguna.find(x => x.username === user.username);
-    if (!r || r.hash !== hash(d.lama)) throw new Error('Kata sandi lama salah.');
-
-    r.hash = hash(d.baru);
-    r.wajib_ganti = '';
-    this.saveLocal();
-
+    let row: any = null;
     try {
-      await supabase.from('pengguna').update({ hash: r.hash, wajib_ganti: '' }).eq('username', user.username);
+      const { data, error } = await supabase
+        .from('pengguna')
+        .select('*')
+        .eq('username', user.username)
+        .maybeSingle();
+      if (error) throw error;
+      row = data;
     } catch (err) {
-      console.warn('Gagal ganti sandi ke cloud:', err);
+      console.warn('Gagal membaca akun dari server:', err);
+      throw new Error('Gagal terhubung ke server. Periksa koneksi internet lalu coba lagi.');
     }
+    if (!row) throw new Error('Akun tidak ditemukan di server. Hubungi admin.');
+
+    // Aturan cocok sama seperti login (toleran terhadap hash format lama), tetapi hash kosong ditolak.
+    const masuk = hash(d.lama).toLowerCase();
+    const tersimpan = String(row.hash || '').trim().toLowerCase();
+    const inti = tersimpan.replace('hash_', '');
+    const cocok = tersimpan !== '' && inti.length >= 8 && (
+      tersimpan === masuk ||
+      masuk.includes(inti) ||
+      tersimpan.includes(masuk.replace('hash_', ''))
+    );
+    if (!cocok) throw new Error('Kata sandi lama salah.');
+
+    const hashBaru = hash(d.baru);
+    const { data: hasil, error: errUpdate } = await supabase
+      .from('pengguna')
+      .update({ hash: hashBaru, wajib_ganti: '' })
+      .eq('username', user.username)
+      .select('username');
+    if (errUpdate) throw new Error('Gagal menyimpan kata sandi baru ke server: ' + errUpdate.message);
+    if (!hasil || hasil.length === 0) throw new Error('Kata sandi baru tidak tersimpan di server. Hubungi admin.');
+
+    // Perbarui salinan lokal agar konsisten dengan server.
+    this.state.Pengguna = [
+      ...(this.state.Pengguna || []).filter(x => x.username !== user.username),
+      { ...row, hash: hashBaru, wajib_ganti: '' }
+    ];
+    this.saveLocal();
 
     return true;
   }
