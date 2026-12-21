@@ -14,6 +14,7 @@ import { SetoranTahfizhView } from './components/SetoranTahfizhView';
 import { MutabaahYaumiyahView } from './components/MutabaahYaumiyahView';
 import { MultipleIntelligencesView } from './components/MultipleIntelligencesView';
 import { SantriPortalView } from './components/SantriPortalView';
+import { LeaderboardMutabaahView } from './components/LeaderboardMutabaahView';
 import { AkunSantriView } from './components/AkunSantriView';
 import { AturKamarView } from './components/AturKamarView';
 import { GantiSandiModal } from './components/GantiSandiModal';
@@ -90,6 +91,9 @@ export default function App() {
         return <MultipleIntelligencesView key={`mi_${refreshKey}`} user={user} mode="penilaian" />;
       case 'Kuesioner':
         return <MultipleIntelligencesView key={`kues_${refreshKey}`} user={user} mode="kuesioner" />;
+      case 'Leaderboard':
+      case 'LeaderSaya':
+        return <LeaderboardMutabaahView key={`leader_${refreshKey}`} user={user} />;
       case 'MutSaya':
         return <SantriPortalView key={`mut_saya_${refreshKey}`} user={user} view="mutabaah" />;
       case 'RaporSaya':
