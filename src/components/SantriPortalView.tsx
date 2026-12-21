@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { db } from '../lib/storage';
 import { UserSession } from '../types';
-import { openRaporPrintWindow, formatDate } from '../lib/pdf';
-import { CheckSquare, Award, Calendar, AlertCircle, Printer, FileText } from 'lucide-react';
+import { buildRaporViewHtml, formatDate } from '../lib/pdf';
+import { CheckSquare, Award, Calendar, AlertCircle, Printer, FileText, Save } from 'lucide-react';
 
 interface SantriPortalViewProps {
   user: UserSession;
@@ -15,16 +15,45 @@ export const SantriPortalView: React.FC<SantriPortalViewProps> = ({ user, view }
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  // Isi mutaba'ah mandiri
+  const lokalIso = (t: Date) =>
+    `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+  const hariIni = lokalIso(new Date());
+  const tujuhHariLalu = lokalIso(new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate() - 7));
+  const [tglIsi, setTglIsi] = useState(hariIni);
+  const [centang, setCentang] = useState<string[]>([]);
+  const [simpan, setSimpan] = useState(false);
+  const [pesan, setPesan] = useState<{ ok: boolean; teks: string } | null>(null);
+
   useEffect(() => {
     if (!isRapor) {
       loadMutabaah();
     }
   }, [view]);
 
-  const loadMutabaah = () => {
+  // Rapor digital (hanya tampilan, tidak untuk dicetak)
+  const [tipeRapor, setTipeRapor] = useState<'akademik' | 'pondok'>('akademik');
+  const [raporHtml, setRaporHtml] = useState('');
+  const [raporError, setRaporError] = useState('');
+  const [raporLoading, setRaporLoading] = useState(false);
+
+  useEffect(() => {
+    if (!isRapor) return;
+    let batal = false;
+    setRaporLoading(true);
+    setRaporError('');
+    setRaporHtml('');
+    db.muatRaporSaya({ tipe: tipeRapor })
+      .then(data => { if (!batal) setRaporHtml(buildRaporViewHtml(data)); })
+      .catch((err: any) => { if (!batal) setRaporError(err?.message || 'Rapor belum diterbitkan oleh wali kelas.'); })
+      .finally(() => { if (!batal) setRaporLoading(false); });
+    return () => { batal = true; };
+  }, [isRapor, tipeRapor]);
+
+  const loadMutabaah = async () => {
     setLoading(true);
     try {
-      const res = db.mutabaahSaya();
+      const res = await db.muatMutabaahSaya();
       setMutabaahData(res);
     } catch (err: any) {
       setError(err?.message || 'Gagal memuat data mutabaah.');
@@ -33,53 +62,78 @@ export const SantriPortalView: React.FC<SantriPortalViewProps> = ({ user, view }
     }
   };
 
-  const handlePrintRapor = (tipe: 'akademik' | 'pondok') => {
+  // Isi centang otomatis dari catatan yang sudah ada pada tanggal terpilih.
+  useEffect(() => {
+    if (!mutabaahData) return;
+    const ada = (mutabaahData.rows || []).find((r: any) => String(r.tanggal).slice(0, 10) === tglIsi);
+    setCentang(ada && ada.selesai ? String(ada.selesai).split(',').filter(Boolean) : []);
+    setPesan(null);
+  }, [tglIsi, mutabaahData]);
+
+  const handleSimpanIsian = async () => {
+    setSimpan(true);
+    setPesan(null);
     try {
-      const data = db.raporSaya({ tipe });
-      openRaporPrintWindow(data);
+      await db.isiMutabaahSaya({ tanggal: tglIsi, selesai: centang });
+      loadMutabaah();
+      setPesan({ ok: true, teks: 'Tersimpan. Barakallahu fiikum.' });
     } catch (err: any) {
-      alert(err?.message || 'Rapor belum diterbitkan oleh wali kelas.');
+      setPesan({ ok: false, teks: err?.message || 'Gagal menyimpan.' });
+    } finally {
+      setSimpan(false);
     }
   };
 
   if (isRapor) {
+    const tab = (t: 'akademik' | 'pondok', label: string) => (
+      <button
+        type="button"
+        onClick={() => setTipeRapor(t)}
+        className={`px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer transition ${
+          tipeRapor === t ? 'bg-[#1B5558] text-white' : 'border border-[#1B5558] text-[#1B5558] hover:bg-emerald-50'
+        }`}
+      >
+        {label}
+      </button>
+    );
+
     return (
-      <div className="space-y-6 max-w-3xl mx-auto py-4">
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4 text-center">
-          <div className="w-12 h-12 rounded-xl bg-emerald-100 text-[#1B5558] flex items-center justify-center mx-auto">
-            <Award className="w-6 h-6" />
-          </div>
-          <div>
-            <h2 className="text-xl font-bold text-slate-900 tracking-tight">Rapor Pembelajaran &amp; Karakter</h2>
-            <p className="text-xs text-slate-500 max-w-md mx-auto mt-1">
-              Unduh dan cetak lembar Rapor Akademik dan Rapor Pondok ananda resmi format standar Folio F4 (215 &times; 330 mm).
-            </p>
-          </div>
+      <div className="space-y-4 max-w-5xl mx-auto">
+        {/* Saat halaman ini dicetak, seluruh isinya disembunyikan. */}
+        <style>{`@media print { html, body { display: none !important; } }`}</style>
 
-          <div className="p-4 bg-emerald-50/70 border border-emerald-200 rounded-xl text-xs text-emerald-900 leading-relaxed text-left max-w-lg mx-auto">
-            <b>Informasi Wali Kelas:</b> Rapor dapat dicetak setelah wali kelas menerbitkan rapor untuk semester aktif. Pastikan di dialog cetak Anda memilih opsi <i>"Simpan sebagai PDF"</i> atau printer kertas F4.
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-emerald-100 text-[#1B5558] flex items-center justify-center shrink-0">
+              <Award className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-lg font-bold text-slate-900 tracking-tight">Rapor Digital</h2>
+              <p className="text-xs text-slate-500">Tampilan layar saja, tidak untuk dicetak atau diunduh.</p>
+            </div>
           </div>
-
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-            <button
-              type="button"
-              onClick={() => handlePrintRapor('akademik')}
-              className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#1B5558] hover:bg-[#143F41] text-white text-xs font-semibold flex items-center justify-center gap-2 transition cursor-pointer shadow-xs"
-            >
-              <Printer className="w-4 h-4" />
-              <span>Cetak Rapor Akademik (Kurikulum Merdeka)</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handlePrintRapor('pondok')}
-              className="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-[#1B5558] text-[#1B5558] hover:bg-emerald-50 text-xs font-semibold flex items-center justify-center gap-2 transition cursor-pointer"
-            >
-              <Printer className="w-4 h-4" />
-              <span>Cetak Rapor Pondok (Perkembangan)</span>
-            </button>
+          <div className="flex flex-wrap gap-2">
+            {tab('akademik', 'Rapor Akademik')}
+            {tab('pondok', 'Rapor Pondok')}
           </div>
         </div>
+
+        {raporError ? (
+          <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{raporError}</span>
+          </div>
+        ) : raporLoading ? (
+          <div className="py-16 text-center text-xs text-slate-400">Memuat rapor...</div>
+        ) : (
+          <iframe
+            title="Rapor Digital"
+            sandbox="allow-scripts"
+            srcDoc={raporHtml}
+            className="w-full rounded-2xl border border-slate-200 bg-white"
+            style={{ height: '78vh' }}
+          />
+        )}
       </div>
     );
   }
@@ -107,6 +161,61 @@ export const SantriPortalView: React.FC<SantriPortalViewProps> = ({ user, view }
           </p>
         </div>
       </div>
+
+      {/* Formulir isi mutaba'ah */}
+      {!error && items.length > 0 && (
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <div>
+              <h3 className="font-bold text-xs uppercase tracking-wider text-slate-700">Isi Mutaba'ah Hari Ini</h3>
+              <p className="text-[11px] text-slate-500">Centang ibadah yang sudah dikerjakan. Bisa diisi untuk 7 hari terakhir.</p>
+            </div>
+            <input
+              type="date"
+              value={tglIsi}
+              min={tujuhHariLalu}
+              max={hariIni}
+              onChange={e => setTglIsi(e.target.value)}
+              className="px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white focus:outline-none focus:ring-2 focus:ring-[#1B5558]"
+            />
+          </div>
+
+          {groups.map((g: any) => (
+            <div key={g}>
+              <div className="text-[11px] font-bold text-slate-600 uppercase mb-1.5">{g}</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                {items.filter((i: any) => i.kelompok === g).map((it: any) => (
+                  <label key={it.id} className="flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 text-xs cursor-pointer hover:bg-slate-50">
+                    <input
+                      type="checkbox"
+                      checked={centang.includes(it.id)}
+                      onChange={e => setCentang(prev => e.target.checked ? [...prev, it.id] : prev.filter(x => x !== it.id))}
+                      className="w-4 h-4 accent-[#1B5558]"
+                    />
+                    <span>{it.nama}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          ))}
+
+          {pesan && (
+            <div className={`p-2.5 rounded-lg text-xs font-medium border ${pesan.ok ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-700'}`}>
+              {pesan.teks}
+            </div>
+          )}
+
+          <button
+            type="button"
+            disabled={simpan}
+            onClick={handleSimpanIsian}
+            className="px-5 py-2 rounded-lg bg-[#1B5558] hover:bg-[#143F41] text-white text-xs font-semibold flex items-center gap-2 cursor-pointer disabled:opacity-50"
+          >
+            <Save className="w-3.5 h-3.5" />
+            {simpan ? 'Menyimpan...' : 'Simpan Mutaba\'ah'}
+          </button>
+        </div>
+      )}
 
       {error ? (
         <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
