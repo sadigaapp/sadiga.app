@@ -511,13 +511,7 @@ export function printLegerF4LandscapeWindow(legerData: any) {
 }
 
 // Generate Printable HTML for Rapor
-export function openRaporPrintWindow(D: any) {
-  const w = window.open('', '_blank');
-  if (!w) {
-    alert('Mohon izinkan pop-up peramban untuk mencetak rapor.');
-    return;
-  }
-
+function buildRaporDoc(D: any, mode: 'print' | 'view'): string {
   const pd = D.tipe === 'pondok';
   const judul = pd ? 'LAPORAN PERKEMBANGAN KEGIATAN PONDOK' : 'PENCAPAIAN KOMPETENSI PESERTA DIDIK';
   const L = 'ABCDEFGHIJ';
@@ -642,7 +636,13 @@ export function openRaporPrintWindow(D: any) {
       body { background: #d1d5db; padding: 16px 0 24px; }
       .pg { width: 215mm; margin: 0 auto 16px; padding: 12mm 14mm; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.25); }
     }
-  `;
+  ` + (mode === 'view' ? `
+    /* Rapor digital: hanya untuk dilihat di layar */
+    html, body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    @media print {
+      html, body { display: none !important; }
+    }
+  ` : '');
 
   const nm = (n?: string, p?: string) => `<b><u>${escapeHtml(n || '.........................')}</u></b>${p ? '<br>NIPY. ' + escapeHtml(p) : ''}`;
   const th = (a: [string, string?][]) => `<tr>${a.map(x => `<th ${x[1] ? `style="width:${x[1]}"` : ''}>${x[0]}</th>`).join('')}</tr>`;
@@ -810,15 +810,36 @@ export function openRaporPrintWindow(D: any) {
     return `<div class="pg">${hd}${grp}${ek}${pr}${kh}${cw}${to}${sg}</div>`;
   });
 
-  w.document.open();
-  w.document.write(`
-    <!doctype html>
+  const head = `<meta charset="utf-8"><title>${escapeHtml(judul)} - ${escapeHtml(D.kelas)}</title><style>${css}</style>`;
+
+  if (mode === 'view') {
+    return `<!doctype html><html lang="id"><head>${head}<meta name="viewport" content="width=device-width, initial-scale=1"></head><body>
+      ${pages.join('')}
+      <script>
+        // Sesuaikan lebar halaman dengan layar (HP maupun komputer).
+        function fit() {
+          var pg = document.querySelector('.pg');
+          if (!pg) return;
+          document.body.style.zoom = 1;
+          var w = pg.getBoundingClientRect().width + 16;
+          document.body.style.zoom = Math.min(1, window.innerWidth / w);
+        }
+        window.addEventListener('load', fit);
+        window.addEventListener('resize', fit);
+        // Tidak ada cetak / simpan dari tampilan ini.
+        document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+        document.addEventListener('keydown', function (e) {
+          var k = (e.key || '').toLowerCase();
+          if ((e.ctrlKey || e.metaKey) && (k === 'p' || k === 's')) { e.preventDefault(); }
+        });
+        window.print = function () {};
+      </script>
+    </body></html>`;
+  }
+
+  return `<!doctype html>
     <html lang="id">
-      <head>
-        <meta charset="utf-8">
-        <title>${escapeHtml(judul)} - ${escapeHtml(D.kelas)}</title>
-        <style>${css}</style>
-      </head>
+      <head>${head}</head>
       <body>
         <button class="np" onclick="window.print()">Cetak / Simpan PDF (F4)</button>
         ${pages.join('')}
@@ -829,12 +850,27 @@ export function openRaporPrintWindow(D: any) {
           });
         </script>
       </body>
-    </html>
-  `);
+    </html>`;
+}
+
+// Rapor untuk dicetak (guru / wali kelas).
+export function openRaporPrintWindow(D: any) {
+  const w = window.open('', '_blank');
+  if (!w) {
+    alert('Mohon izinkan pop-up peramban untuk mencetak rapor.');
+    return;
+  }
+  w.document.open();
+  w.document.write(buildRaporDoc(D, 'print'));
   w.document.close();
   setTimeout(() => {
     w.focus();
   }, 500);
+}
+
+// Rapor digital (santri / orang tua): HTML untuk ditampilkan di layar saja, tanpa tombol dan dialog cetak.
+export function buildRaporViewHtml(D: any): string {
+  return buildRaporDoc(D, 'view');
 }
 
 // Generate Printable Cards for Parent/Student Accounts
